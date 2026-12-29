@@ -1,9 +1,10 @@
 // The version that's running, shown by tapping the name on the home page. Raise
 // `n` for every release and say what's new in it. `npm test` checks that you did.
 export const RELEASE = {
-  n: 3,
+  n: 4,
   on: '2026-12-29',
   news: [
+    'Fixed: some Bendy puzzles, and the first boss, couldn’t always be finished. A stuck game is put right when you open it.',
     'On your home screen, it’s now called Search for Words.',
     'A boss puzzle arrives every Sunday. Can you beat it?',
     'Monthly trophies, and streak savers for the day you forget.',

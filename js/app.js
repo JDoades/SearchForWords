@@ -483,6 +483,8 @@ function myGhost(type, level) {
 }
 const fromMiddle = (i) => { const [y, x] = B.place(i), [r, c] = B.shape(); return Math.hypot(y - (r - 1) / 2, x - (c - 1) / 2); };
 function enterGame() {
+  // Games from before version 4 could have a Bendy word in the wrong place, with no way to finish.
+  if (g.type === 'bendy') g.found = g.found.map((x, i) => x && g.p.words[i].at);
   sel = []; anchor = cursor = picked = fresh = -1; mode = 'find'; bad = lit = hint = null; paused = false;
   go('game');
   saveGame();
@@ -613,8 +615,10 @@ function miss(cells) {
 }
 function findWord(i, cells, hinted) {
   const { w, at } = g.p.words[i], s = cells ? spelt(cells) : '';
-  // Usually that's where the word was put, but there can be two ways to trace it.
-  g.found[i] = s === w ? cells.slice() : turnRound(s) === w ? cells.slice().reverse() : at;
+  // There can be two ways to trace a word. In Bendy it always goes where it was
+  // put, or it could use up a letter that another word can't do without.
+  const bendy = g.type === 'bendy', moved = bendy && cells && !cells.every((c) => at.includes(c));
+  g.found[i] = bendy ? at : s === w ? cells.slice() : turnRound(s) === w ? cells.slice().reverse() : at;
   if (hinted) g.told[i] ||= 2;
   g.log.push([Math.round(g.t * 10) / 10, i, (g.told[i] ? 1 : 0) | (g.slipped ? 2 : 0) | (g.seen[i] ? 4 : 0)]);
   g.slipped = false;
@@ -628,6 +632,7 @@ function findWord(i, cells, hinted) {
   saveGame(); paint();
   if (animated()) fx.land(B.els(), g.found[i], grand());
   if (!todo.length) win();
+  else if (moved) toast(`${w} fits two ways. It’s moved over, to leave the letters another word needs.`, null, 5000);
 }
 
 // ---- the list of words

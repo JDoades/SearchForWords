@@ -138,6 +138,16 @@ const groups = {
       await visit('#boss'); await page.locator('.result').waitFor(); await act('bossAgain').tap(); await page.locator('#board').waitFor({ timeout: 30000 }); assert.equal((await game()).p.grid, g.p.grid); await act('leave').tap(); assert.match(await act('boss').textContent(), /Beaten in/);
     });
   },
+  twoways: async ({ page, act, game, swipe, finish, toast, step }) => {
+    await step('a Bendy word traced through another word’s letter can’t block the game', async () => {
+      await page.clock.setFixedTime(new Date(2026, 11, 29, 12)); await page.reload(); await act('boss').tap(); await page.locator('#board').waitFor({ timeout: 30000 }); await page.waitForTimeout(2600);
+      const g = await game(), i = g.p.words.findIndex((w) => w.w === 'SOCKS'), wrong = [40, 41, 30, 31, 32]; assert.equal(wrong.map((c) => g.p.grid[c]).join(''), 'SOCKS'); assert.notDeepEqual(g.p.words[i].at, wrong);
+      await swipe(wrong); await toast('SOCKS fits two ways'); assert.deepEqual((await game()).found[i], g.p.words[i].at);
+      // A game saved by an older version, already stuck.
+      await act('leave').tap(); await page.evaluate(([i, wrong]) => { const a = JSON.parse(localStorage['words:games']); a[0].found[i] = wrong; localStorage['words:games'] = JSON.stringify(a); }, [i, wrong]); await page.reload(); await act('boss').tap(); await page.locator('#board').waitFor();
+      await finish(await game()); await page.locator('.result').waitFor({ timeout: 20000 }); assert.match(await page.locator('.result').textContent(), /beaten/);
+    });
+  },
   ghost: async ({ page, act, open, game, swipe, finish, saved, visit, shot, step }) => {
     const race = page.locator('#race');
     await step('a second game races the ghost of the best one', async () => {

@@ -14,6 +14,7 @@ A word search app for phones that installs to the home screen and works offline.
 - A ghost of your best game to race. Challenge links carry your pace, so a friend races your ghost.
 - A year in review, as an animation and a picture to share. It's on the home page from 26 December to 7 January, and in Stats all year.
 - A very easy lesson for each type.
+- Scores that copy and paste between the installed app and the browser, which iPhones keep apart. Links do too.
 - A replay of each finished game that stops where you got stuck. The result says which word held you up longest.
 - 12 techniques, each with a worked example and practice, and suggestions based on the hints you've needed.
 - Links that challenge a friend to beat your time, and emoji results for the dailies.
@@ -40,6 +41,7 @@ Raise the number in `js/version.js`, say what's new, then run `npm run stamp`. P
 | `js/tour.js` | The guided lessons: the rules, the tools, and one for each type |
 | `js/rewards.js` | Streaks, savers, trophies, hat-tricks, unlocks and ghosts, all worked out from saved results |
 | `js/boss.js` | The weekly boss: who it is, and its puzzle |
+| `js/merge.js` | Adds scores copied from another copy of the app to this one's |
 | `js/review.js` | The year in review, and its picture |
 | `js/board.js` | Draws the grid and highlights, and reads swipes and taps |
 | `js/effects.js` | Animations for dealing, playing and winning |

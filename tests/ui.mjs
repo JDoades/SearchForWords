@@ -17,7 +17,7 @@ async function run(group, fn) {
   const open = async (t, d) => { await page.locator(`[data-act=type][data-v=${t}]`).tap(); await page.locator(`[data-act=newGame][data-d=${d}]`).tap(); await page.locator('#board').waitFor(); return game(); };
   const finish = async (g) => { for (const [i, w] of g.p.words.entries()) if (!g.found[i]) await swipe(w.at); };
   const toast = (t) => page.locator('#toast.on', { hasText: t }).waitFor();
-  const visit = async (hash) => { await page.goto('about:blank'); await page.goto(url + hash); };
+  const visit = async (hash) => { await page.goto('about:blank'); await page.goto(url + hash); if (group !== 'handoff' && /^#(p|own|daily|boss)(=|$)/.test(hash) && hash !== '#daily') await page.locator('#play-here').tap(); }; // iPhone links ask where to play, and only one group is about that
   const step = async (name, f) => { try { await f(); console.log('ok  ', name); } catch (e) { await shot(`failure-${group}`); console.log('FAIL', name); throw e; } };
   await page.goto(url);
   await fn({ page, ctx, shot, act, at, game, saved, swipe, open, finish, toast, visit, step });
@@ -134,9 +134,13 @@ const groups = {
     });
     await step('beating it has its own ending, badge and share', async () => {
       await finish(await game()); await page.locator('.foe').waitFor({ timeout: 20000 }); await page.waitForTimeout(1500); await shot('boss-fight'); await page.locator('.result').waitFor({ timeout: 20000 }); assert.equal(await page.locator('.foe, .shot').count(), 0); await page.waitForTimeout(900); await shot('boss-result');
-      assert.match(await page.locator('.result').textContent(), /beaten.*Ghost confetti unlocked.*Giant slayer/s); await act('shareResult').tap(); const t = await page.evaluate(() => window.shared.text); assert.match(t, /^Search for Words Weekly Boss, .+\n.+ beaten in \d+:\d\d\n[^\n]+\n\n([^\n]+\n)+\nhttp.*#boss$/u); assert.ok(!g.p.words.some((w) => t.includes(w.w)), 'no spoilers');
+      assert.match(await page.locator('.result').textContent(), /beaten.*Ghost confetti unlocked.*Giant slayer/s); await act('shareResult').tap(); const t = await page.evaluate(() => window.shared.text); assert.match(t, /^Search for Words Weekly Boss, .+\n.+ beaten in \d+:\d\d\n[^\n]+\n\n([^\n]+\n)+\nhttp.*#boss=\d{4}-\d\d-\d\d$/u); assert.ok(!g.p.words.some((w) => t.includes(w.w)), 'no spoilers');
       await act('quit').tap(); assert.match(await act('boss').textContent(), /Beaten in/); await act('boss').tap(); await page.locator('.result').waitFor(); await act('shareBoss').tap(); assert.equal(await page.evaluate(() => window.shared.text), t);
       await visit('#boss'); await page.locator('.result').waitFor(); await act('bossAgain').tap(); await page.locator('#board').waitFor({ timeout: 30000 }); assert.equal((await game()).p.grid, g.p.grid); await act('leave').tap(); assert.match(await act('boss').textContent(), /Beaten in/);
+    });
+    await step('an old boss link opens that week’s boss, and made-up ones don’t', async () => {
+      await page.clock.setFixedTime(new Date(2027, 1, 3, 12)); await visit(`#boss=${g.date}`); await page.locator('.result').waitFor(); await act('closeSheet').tap(); await visit('#boss=2027-01-10'); await page.locator('#board').waitFor({ timeout: 30000 }); assert.equal((await game()).date, '2027-01-10'); await act('leave').tap();
+      for (const h of ['#boss=2027-01-11', '#boss=2027-02-07', '#boss=x']) { await visit(h); await page.waitForTimeout(300); assert.equal(await page.locator('#board, .result').count(), 0, h); }
     });
   },
   twoways: async ({ page, act, game, swipe, finish, toast, step }) => {
@@ -148,6 +152,48 @@ const groups = {
       await act('leave').tap(); await page.evaluate(([i, wrong]) => { const a = JSON.parse(localStorage['words:games']); a[0].found[i] = wrong; localStorage['words:games'] = JSON.stringify(a); }, [i, wrong]); await page.reload(); await act('boss').tap(); await page.locator('#board').waitFor();
       await finish(await game()); await page.locator('.result').waitFor({ timeout: 20000 }); assert.match(await page.locator('.result').textContent(), /beaten/);
     });
+  },
+  handoff: async ({ page, ctx, act, game, open, finish, swipe, shot, step }) => {
+    // The browser is `page` and the app is another device's worth of storage, with a clipboard between them.
+    let clip = '';
+    const other = await browser.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined }), app = await other.newPage(), wrong = [];
+    app.setDefaultTimeout(12000); app.on('pageerror', (e) => wrong.push(e.stack));
+    for (const c of [ctx, other]) { await c.exposeFunction('clipGet', () => clip); await c.exposeFunction('clipSet', (t) => { clip = t; }); await c.addInitScript(() => { try { Object.defineProperty(navigator, 'clipboard', { value: { readText: () => window.clipGet(), writeText: (t) => window.clipSet(t) } }); } catch {} }); }
+    await other.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    const on = (a) => app.locator(`[data-act="${a}"]:visible`).first(), says = (p, t) => p.locator('#toast.on', { hasText: t }).waitFor(), kept = (p, k) => p.evaluate((k) => JSON.parse(localStorage[`words:${k}`] || 'null'), k), snap = (n) => shots && app.screenshot({ path: `${shots}/${n}.png` });
+    const swipeApp = async (cells) => { const pts = []; for (const c of cells) { const r = await app.locator(`.cell[data-i="${c}"]`).boundingBox(); pts.push([r.x + r.width / 2, r.y + r.height / 2]); } await app.mouse.move(...pts[0]); await app.mouse.down(); for (const q of pts.slice(1)) await app.mouse.move(...q, { steps: 2 }); await app.mouse.up(); };
+    const to = `${url}#daily=2026-12-05.easy.mini`;
+    await page.reload(); await app.goto(url);
+    await step('a link in the browser asks where to play, and the app opens the copy', async () => {
+      await page.goto('about:blank'); await page.goto(to); await page.locator('#to-app').waitFor(); assert.equal(await page.locator('#board').count(), 0); await page.waitForTimeout(300); await shot('handoff-ask');
+      await page.locator('#to-app').tap(); await page.locator('#sheet h2', { hasText: 'Link copied' }).waitFor(); assert.equal(clip, to); await shot('handoff-copied'); await act('closeSheet').tap();
+      await on('openCopied').scrollIntoViewIfNeeded(); await snap('handoff-app-new'); clip = `Emoji and words 🟩\n${clip}`; await on('openCopied').tap(); await app.locator('#board').waitFor(); const g = (await kept(app, 'games'))[0]; assert.deepEqual([g.date, g.type, g.level], ['2026-12-05', 'mini', 'easy']); await on('leave').tap();
+    });
+    await step('playing here still works, and the last choice comes first', async () => { await page.goto('about:blank'); await page.goto(to); assert.equal(await page.locator('#sheet .btn').first().getAttribute('id'), 'to-app'); await page.locator('#play-here').tap(); await page.locator('#board').waitFor(); await act('leave').tap(); });
+    await step('anything else on the clipboard is explained', async () => {
+      for (const t of ['', 'milk, eggs', 'https://example.com/#p=1', '{"app":"searchforwords"}']) { clip = t; await on('openCopied').tap(); await says(app, 'Copy a Search for Words link first'); assert.equal(await app.locator('#board').count(), 0); }
+      await app.evaluate(() => { navigator.clipboard.readText = () => Promise.reject(new Error('no')); }); await on('openCopied').tap(); await says(app, 'tap Paste if it asks'); await app.reload();
+    });
+    await step('scores add up, both ways, and never twice', async () => {
+      // One finished and one half done in the browser, and one finished in the app.
+      await page.locator('[data-act=type][data-v=clues]').tap(); await finish(await open('clues', 'beginner')); await page.locator('.result').waitFor({ timeout: 20000 }); await act('quit').tap(); await page.locator('#tabs [data-v=home]').tap(); const half = await open('classic', 'beginner'); await page.waitForTimeout(2600); await swipe(half.p.words[0].at); await act('leave').tap();
+      await on('resume').tap(); await app.locator('#board').waitFor(); await app.waitForTimeout(600); const mine = (await kept(app, 'games'))[0]; for (const w of mine.p.words) await swipeApp(w.at); await app.locator('.result').waitFor({ timeout: 20000 }); await on('quit').tap(); await app.locator('#tabs [data-v=home]').tap();
+      await act('settings').tap(); await act('copyScores').tap(); await says(page, 'Scores copied'); await act('copyScores').scrollIntoViewIfNeeded(); await shot('handoff-settings'); await act('closeSheet').tap();
+      await on('settings').tap(); await on('pasteScores').tap(); await says(app, 'Added 1 result and'); await snap('handoff-added');
+      assert.deepEqual((await kept(app, 'records')).map((r) => r.v).sort(), ['clues', 'mini']); assert.equal((await kept(app, 'games')).find((x) => x.id === half.id).order.length, 1); assert.equal((await kept(app, 'games')).some((x) => x.type === 'mini'), false, 'already finished here');
+      await on('settings').tap(); await on('pasteScores').tap(); await says(app, 'already here'); assert.equal((await kept(app, 'records')).length, 2);
+      await on('settings').tap(); await on('copyScores').tap(); await on('closeSheet').tap(); await act('settings').tap(); await act('pasteScores').tap(); await says(page, 'Added 1 result'); assert.equal((await kept(page, 'records')).length, 2);
+      await app.reload(); await app.locator('#tabs [data-v=stats]').tap(); assert.equal(await app.locator('.figures dd').first().textContent(), '2'); await app.locator('[data-act=replay]').first().tap(); await app.locator('#film').waitFor(); await on('leave').tap();
+    });
+    await step('it can go in during a game without disturbing it', async () => {
+      await app.locator('#tabs [data-v=home]').tap(); await on('resume').tap(); await app.locator('#board').waitFor(); const g = (await kept(app, 'games'))[0]; await swipeApp(g.p.words[1].at); await on('menu').tap(); await on('settings').tap(); await on('pasteScores').tap(); await says(app, 'already here');
+      const now = (await kept(app, 'games')).filter((x) => x.id === g.id); assert.equal(now.length, 1); assert.equal(now[0].order.length, 2); assert.ok(await app.locator('#board').isVisible()); await on('leave').tap();
+    });
+    await step('a brand new app offers to bring them, settings too, and a small screen fits', async () => {
+      await app.evaluate(() => localStorage.clear()); await app.reload(); await act('settings').tap(); await page.locator('[data-k=theme][data-v=paper]').tap(); await act('copyScores').tap(); await act('closeSheet').tap();
+      await app.setViewportSize({ width: 320, height: 568 }); await on('bring').tap(); await app.waitForTimeout(300); await snap('handoff-bring'); assert.ok(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await on('pasteScores').tap(); await says(app, 'Added 2 results'); assert.equal(await on('bring').count(), 0); assert.equal(await app.evaluate(() => document.documentElement.dataset.theme), 'paper');
+    });
+    assert.deepEqual(wrong, []); await other.close();
   },
   ghost: async ({ page, act, open, game, swipe, finish, saved, visit, shot, step }) => {
     const race = page.locator('#race');

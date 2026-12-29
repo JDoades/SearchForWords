@@ -9,6 +9,7 @@ import { LESSONS } from './tour.js';
 import { ICONS, TIPS, BADGES } from './content.js';
 import { RELEASE } from './version.js';
 import * as rewards from './rewards.js';
+import { merge, packScores, unpackScores } from './merge.js';
 import { bossDay, bossOf, generateBoss } from './boss.js';
 import { yearsPlayed, yearIn, spoken, picture, play, WIDTH, HEIGHT } from './review.js';
 
@@ -290,6 +291,7 @@ function viewHome() {
   const isNew = !records.length && !prefs.taught && !cur;
   app.innerHTML = pageHead(`<button data-act="about" aria-label="${NAME}. Version and what’s new">${NAME}</button>`) + `
   ${isNew ? `<button class="row card" data-act="tour">${icon('tabLearn')}<span class="grow"><strong>New to word searches?</strong><span>We’ll start from the very beginning.</span></span><span class="end">Start</span></button>` : ''}
+  ${standalone() && !records.length && !prefs.taught ? '<button class="text-btn" data-act="bring">Bring my scores from the browser</button>' : ''}
   ${cur ? `<button class="continue" data-act="resume" data-id="${cur.id}">${B.mini(cur.p, cur.found)}
     <span class="grow"><strong>Continue</strong><span>${gameTitle(cur)}</span><span>${about(cur)}</span><span class="num">${fmt(cur.t)}, ${progress(cur)}</span></span>${icon('play')}</button>` : ''}
   ${games.length > 1 ? `<button class="text-btn" data-act="saved">${plural(games.length - 1, 'other game')} in progress</button>` : ''}
@@ -305,7 +307,8 @@ function viewHome() {
   <h2 class="section">Your own words</h2>
   <button class="row card" data-act="own">${icon('mark')}<span class="grow"><strong>Make a word search</strong><span>Birthdays, spelling tests, private jokes. Play it or send it.</span></span>${icon('next')}</button>
   <h2 class="section">From paper</h2>
-  <div class="duo"><button class="btn" data-act="scan">${icon('camera')}Scan it</button><button class="btn" data-act="create">${icon('mark')}Enter it</button></div>`;
+  <div class="duo"><button class="btn" data-act="scan">${icon('camera')}Scan it</button><button class="btn" data-act="create">${icon('mark')}Enter it</button></div>
+  ${standalone() ? '<button class="text-btn" data-act="openCopied">Open a copied link</button>' : ''}`;
 }
 
 // ---- the weekly boss
@@ -315,8 +318,8 @@ function bossCard() {
   const b = bossOf(bossDay()), r = bosses[b.k], open = openBoss(b.k), type = grade('nightmare', b.type);
   return `<button class="row card boss" data-act="boss"><span class="face" aria-hidden="true">${b.face}</span><span class="grow"><strong>${b.name}</strong><span>${r ? `Beaten in ${fmt(r.t)}. A new boss comes on Sunday.` : open ? `${100 - filled(open)}% health left` : `This week’s boss. ${type}.`}</span></span>${r ? `<span class="end">${icon('tick')}</span>` : icon('next')}</button>`;
 }
-async function playBoss(again) {
-  const b = bossOf(bossDay()), open = openBoss(b.k);
+async function playBoss(k = bossDay(), again) {
+  const b = bossOf(k), open = openBoss(b.k);
   if (!again && bosses[b.k]) return bossResult(b.k);
   if (open) { g = open; return enterGame(); }
   await loading(`Waking ${b.name.replace(/^The /, 'the ')}`, () => generateBoss(b.k), (p) => openGame(p, { kind: 'boss', date: b.k }));
@@ -324,12 +327,12 @@ async function playBoss(again) {
 function bossResult(k) {
   const b = bossOf(k), r = bosses[k];
   openSheet(`<div class="result"><p class="face big" aria-hidden="true">${b.face}</p><h2>${b.name}, beaten</h2><p class="time num">${fmt(r.t)}</p><p>${howItWent(r.m, r.h, r.p)}</p>${gridHTML(r.marks)}
-    <div class="stack"><button class="btn primary" data-act="shareBoss" data-k="${k}">Share result</button><div class="duo">${k === bossDay() ? '<button class="btn" data-act="bossAgain">Fight again</button>' : ''}<button class="btn" data-act="closeSheet">Done</button></div></div></div>`);
+    <div class="stack"><button class="btn primary" data-act="shareBoss" data-k="${k}">Share result</button><div class="duo"><button class="btn" data-act="bossAgain" data-k="${k}">Fight again</button><button class="btn" data-act="closeSheet">Done</button></div></div></div>`);
   if (animated()) fx.rain(sheet);
 }
 function shareBoss(k) {
   const b = bossOf(k), r = bosses[k];
-  if (r) share([`${NAME} Weekly Boss, ${shortDay(k)}`, `${b.face} ${b.name} beaten in ${fmt(r.t)}`, scoreLine(r), '', emojiGrid(r.marks), '', `${baseURL()}#boss`].join('\n'));
+  if (r) share([`${NAME} Weekly Boss, ${shortDay(k)}`, `${b.face} ${b.name} beaten in ${fmt(r.t)}`, scoreLine(r), '', emojiGrid(r.marks), '', `${baseURL()}#boss=${k}`].join('\n'));
 }
 
 // ---- trophies
@@ -763,7 +766,7 @@ function win() {
   if (g.beat) text = t < g.beat.t ? `You beat ${fmt(g.beat.t)} by ${fmt(g.beat.t - t)}.` : t === g.beat.t ? `A dead heat with ${fmt(g.beat.t)}.` : `${fmt(g.beat.t)} still stands. You were ${fmt(t - g.beat.t)} behind.`;
   if (ranked()) {
     const prev = bestTime(g.level, g.type);
-    const rec = { id: g.id, d: g.level, v: g.type, th: g.theme, t, m: g.mistakes, h: g.hints, p: g.usedSpot ? 1 : 0, b: marked.join(''), at: Date.now(), ...(g.kind === 'daily' ? { k: g.date } : {}) };
+    const rec = { id: g.id, d: g.level, v: g.type, th: g.theme, t, m: g.mistakes, h: g.hints, p: g.usedSpot ? 1 : 0, b: marked.join(''), at: Date.now(), ...(g.kind === 'daily' ? { k: g.date } : g.kind === 'boss' ? { boss: g.date } : {}) };
     records.push(rec);
     records = records.slice(-2000);
     save('records', records);
@@ -1213,7 +1216,7 @@ function playPaper() {
 
 // ------------------------------------------------------------------ sharing
 
-const baseURL = () => location.href.split('#')[0];
+const baseURL = () => location.origin + location.pathname.replace(/index\.html$/, '');
 async function share(text, url = '') {
   if (navigator.share) { try { await navigator.share(url ? { text, url } : { text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(`${text} ${url}`.trim()); toast('Copied. Paste it anywhere.'); } catch { toast('Sharing isn’t available in this browser.'); }
@@ -1255,6 +1258,7 @@ const unpack = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-
 /** Made-up puzzles go in the link whole. The rest only need what they were made from. */
 function puzzleLink(x, extra = '') {
   if (x.kind === 'daily') return dailyLink(x.date, x.type, x.level);
+  if (x.kind === 'boss') return `${baseURL()}#boss=${x.date}`;
   const { p } = x;
   return `${baseURL()}#${p.theme ? `p=${[p.type, p.level, p.seed, p.theme, GEN].join('.')}` : `own=${pack(JSON.stringify([p.title, p.rows, p.cols, p.grid, p.words.map((w) => w.w).join(' '), p.level]))}`}${extra}`;
 }
@@ -1262,7 +1266,7 @@ function shareResult() {
   if (g.kind === 'daily') return shareDaily(g.date, g.type, g.level);
   if (g.kind === 'boss') return shareBoss(g.date);
   const t = Math.floor(g.t), mine = { name: g.p.title, level: g.theme && g.level, type: g.type, t, m: g.mistakes, h: g.hints, p: g.usedSpot, marks: marksOf(g.log) };
-  if (g.beat) return share(resultText({ ...mine, title: t < g.beat.t ? `I beat your ${fmt(g.beat.t)}! 🏆` : t === g.beat.t ? 'Dead heat! 🤝' : `Your ${fmt(g.beat.t)} still wins 👏` }, baseURL()));
+  if (g.beat) return share(resultText({ ...mine, title: t < g.beat.t ? `I beat your ${fmt(g.beat.t)}! 🏆` : t === g.beat.t ? 'Dead heat! 🤝' : `Your ${fmt(g.beat.t)} still wins 👏` }, puzzleLink(g)));
   dare(mine, g);
 }
 /** A result with the puzzle to try, if there's still a copy of it. */
@@ -1289,17 +1293,66 @@ function readOwn(s) {
     return p.words.length ? p : null;
   } catch { return null; }
 }
+const isDay = (k) => /^\d{4}-\d\d-\d\d$/.test(k) && dayKey(fromKey(k)) === k;
 function readHash() {
   const h = location.hash.slice(1);
   if (!h) return;
   try { history.replaceState(null, '', baseURL()); } catch {}
+  // On an iPhone links always open in the browser, where a score wouldn't reach the app.
+  if (isIOS && !standalone() && /^(p|own|daily|boss)(=|$)/.test(h) && h !== 'daily') return whichWay(h);
+  openLink(h);
+}
+/** Someone's link has opened in the browser. Play it here, or take it to the app? */
+function whichWay(h) {
+  const btn = (act, text, main) => `<button class="btn ${main ? 'primary' : ''}" id="${act}">${text}</button>`, app = prefs.links === 'app';
+  const both = [btn('play-here', 'Play here', !app), btn('to-app', 'Copy for the app', app)];
+  openSheet(`<h2>Where do you want to play?</h2><p>If you have the ${NAME} app, play it there so your score counts. The app and the browser keep separate scores.</p><div class="stack">${(app ? both.reverse() : both).join('')}</div>`);
+  $('#play-here').onclick = () => { prefs.links = 'here'; savePrefs(); closeSheet(); openLink(h); };
+  $('#to-app').onclick = async () => {
+    if (!await copy(`${baseURL()}#${h}`)) return;
+    prefs.links = 'app'; savePrefs();
+    openSheet('<h2>Link copied</h2><ol class="tips"><li>Open <strong>' + NAME + '</strong> from your home screen.</li><li>Scroll to the bottom and tap <strong>Open a copied link</strong>.</li><li>If your phone asks, tap <strong>Paste</strong>.</li></ol><div class="stack"><button class="btn primary" data-act="closeSheet">Got it</button></div>');
+  };
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { toast('Your browser won’t let us copy that.'); return false; }
+}
+/** Opens whatever was copied, a link or scores, whichever button was tapped. */
+async function pasteIn(missing) {
+  let text;
+  try { text = await navigator.clipboard.readText(); } catch { return toast('Your phone didn’t let us see what you copied. Try again, and tap Paste if it asks.', null, 6000); }
+  const all = unpackScores(text);
+  if (all) return addScores(all);
+  const link = (text.match(/https?:\/\/\S+/g) || []).find((x) => x.startsWith(`${baseURL()}#`));
+  if (!link) return toast(missing, null, 6000);
+  closeSheet(); openLink(link.slice(link.indexOf('#') + 1).replace(/[).,]+$/, ''));
+}
+function addScores(theirs) {
+  if (view === 'game') saveGame();
+  const fresh = !records.length && !prefs.taught && !games.length, { data, added } = merge({ records, daily, badges, bosses, ghosts, coach, replays, games, prefs }, theirs);
+  ({ records, daily, badges, bosses, ghosts, coach, replays, prefs } = data);
+  // The game on screen stays the one that's saved.
+  games = g && !g.done && view === 'game' ? [g, ...data.games.filter((x) => x.id !== g.id && !(x.kind === g.kind && g.date && x.date === g.date && x.type === g.type && x.level === g.level))] : data.games;
+  if (fresh && theirs.settings) { // nothing's been set up here yet, so take their settings too
+    for (const [k, v] of Object.entries(theirs.settings)) if (Object.hasOwn(DEFAULTS, k) && typeof v === typeof DEFAULTS[k] && /^\w*$/.test(v)) S[k] = v;
+    saveSettings(); applyTheme();
+  }
+  let ok = true;
+  for (const [k, v] of Object.entries({ records, daily, badges, bosses, ghosts, coach, replays, games, prefs })) ok = save(k, v) && ok;
+  standing = standingNow();
+  closeSheet(); render();
+  const got = [added.results ? plural(added.results, 'result') : '', added.games ? plural(added.games, 'unfinished game') : ''].filter(Boolean).join(' and ');
+  toast(!ok ? 'There isn’t enough room on this device to keep all of that.' : got ? `Added ${got}. Everything already here is still here.` : 'All of those scores are already here.', null, 6000);
+}
+function openLink(h) {
   if (h === 'daily') return go('daily');
   if (h === 'boss') return playBoss();
+  if (h.startsWith('boss=')) { const k = h.slice(5), ok = isDay(k) && bossDay(fromKey(k)) === k; if (ok && k > dayKey()) toast('That boss hasn’t woken up yet.'); return ok && k <= dayKey() ? playBoss(k) : undefined; }
   if (h === 'continue') return games[0] && actions.resume({ id: games[0].id });
   const q = new URLSearchParams(h);
   if (q.has('daily')) {
     const [k, level, type = 'classic'] = q.get('daily').split('.');
-    const real = /^\d{4}-\d\d-\d\d$/.test(k) && dayKey(fromKey(k)) === k;
+    const real = isDay(k);
     if (real && k <= dayKey() && (!level || typeById(level))) {
       day = k; month = new Date(fromKey(k).getFullYear(), fromKey(k).getMonth(), 1);
       if (level) { prefs.type = level; savePrefs(); }
@@ -1341,7 +1394,7 @@ function installSheet() {
   const steps = installSteps(), saved = records.length || games.length;
   openSheet(sheetHead(`Install ${NAME}`) + `<p>Put it on your ${/Mobi|Android/.test(ua) || isIOS ? 'home screen' : 'computer'} and it opens full screen, like any other app, and works with no signal.</p>
     ${steps ? `<ol class="tips">${steps.map((s) => `<li>${s}</li>`).join('')}</ol>` : ''}
-    ${isIOS ? `<p class="hintline">Open it once while you’re online so it can save itself for offline play.${saved ? ' The installed app starts fresh, so save a backup in Settings first if you want to bring your games across.' : ''}</p>` : ''}
+    ${isIOS ? `<p class="hintline">Open it once while you’re online so it can save itself for offline play.${saved ? ' The installed app starts fresh. To bring your scores, copy them here, then tap Bring my scores in the app.' : ''}</p>${saved ? '<button class="btn wide" data-act="copyScores">Copy my scores</button>' : ''}` : ''}
     <div class="stack">${steps ? '' : '<button class="btn primary" data-act="install">Install</button>'}<button class="btn" data-act="closeSheet">${steps ? 'Got it' : 'Not now'}</button></div>`, () => { delete sheet.dataset.kind; });
   sheet.dataset.kind = 'install';
 }
@@ -1399,6 +1452,8 @@ function settings() {
   ${choose('letters', 'Letter size', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']])}${choose('lower', 'Letters', [[false, 'CAPITALS'], [true, 'small letters']])}${win('confetti', 'Confetti', ['paper', 'hearts', 'stars', 'snow', 'ghosts'])}${sw('motion', 'Animations')}
   <h3>Playing</h3>${sw('timer', 'Show the timer')}${sw('ghost', 'Race your best game', 'A ghost shows how far you’d got by now. Needs the timer.')}${sw('awake', 'Keep the screen on')}${navigator.vibrate ? sw('haptics', 'Vibrate') : ''}${sw('sounds', 'Sounds')}
   <h3>App and data</h3><div class="stack">${standalone() ? '' : '<button class="btn" data-act="install">Install the app</button>'}
+  <div class="duo"><button class="btn" data-act="copyScores">Copy my scores</button><button class="btn" data-act="pasteScores">Paste my scores</button></div>
+  <p class="hintline">The app and your browser keep separate scores. Copy them in one and paste them in the other. They’re added together, and nothing is wiped.</p>
   <button class="btn" data-act="backup">Save a backup</button><button class="btn" data-act="restore">Restore a backup</button><button class="btn danger" data-act="reset">Erase everything</button></div>
   <p class="hintline" id="offline">${offlineReady ? 'Ready to play offline.' : 'Not saved for offline play yet. Stay connected for a moment.'}</p>
   <p class="hintline">Games, stats, your own words and scanned photos stay on this device. Nothing is sent anywhere.</p>`, () => { delete sheet.dataset.kind; fresh = -1; render(); });
@@ -1411,7 +1466,7 @@ function settings() {
 const actions = {
   go: (d) => go(d.v), settings, closeSheet,
   type: (d) => { prefs.type = d.v; savePrefs(); render(); $(`[data-act=type][data-v=${d.v}]`)?.focus({ preventScroll: true }); },
-  boss: () => playBoss(), bossAgain: () => { closeSheet(); playBoss(true); }, shareBoss: (d) => shareBoss(d.k), shareHat: (d) => shareHat(d.k, d.t),
+  boss: () => playBoss(), bossAgain: (d) => { closeSheet(); playBoss(d.k, true); }, shareBoss: (d) => shareBoss(d.k), shareHat: (d) => shareHat(d.k, d.t),
   locked: (d) => { const u = rewards.UNLOCKS.find((x) => x.id === d.id); toast(`${u.name}: ${u.how[0].toLowerCase()}${u.how.slice(1)} to unlock ${d.id.startsWith('ink') ? 'them' : 'it'}.`); },
   seeStuck: (d) => { openReplay(g.id, 'result'); film.playing = false; seek(+d.n); },
   review: (d) => reviewSheet(+d.y || yearsPlayed(records)[0]), sharePoster, replayPoster: () => playPoster(),
@@ -1502,6 +1557,10 @@ const actions = {
     closeSheet();
     try { await e.prompt(); } catch { installSheet(); }
   },
+  openCopied: () => pasteIn(`Copy a ${NAME} link first, then tap this again.`),
+  pasteScores: () => pasteIn(`No scores copied yet. In your browser, open ${NAME}, then Settings, and tap Copy my scores.`),
+  copyScores: async () => { if (view === 'game') saveGame(); const all = exportAll(); Object.assign(all.data, { daily, settings: S }); if (await copy(packScores(all))) toast(standalone() ? 'Scores copied. Now open it in your browser and tap Paste my scores, in Settings.' : 'Scores copied. Now open the app and tap Paste my scores, in Settings.', null, 6000); },
+  bring: () => openSheet(sheetHead('Bring your scores') + '<p>The app and your browser keep separate scores. If you’ve played in the browser, bring them across.</p><ol class="tips"><li>Open <strong>' + NAME + '</strong> in your browser.</li><li>Go to <strong>Settings</strong> and tap <strong>Copy my scores</strong>, near the bottom.</li><li>Come back here and tap the button.</li></ol><div class="stack"><button class="btn primary" data-act="pasteScores">Paste my scores</button></div>'),
   backup: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(exportAll())], { type: 'application/json' })); a.download = `words-backup-${dayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   restore: () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json'; f.onchange = async () => { let ok = false; try { ok = importAll(JSON.parse(await f.files[0].text())); } catch {} if (ok) location.reload(); else toast(`That isn’t a ${NAME} backup.`); }; f.click(); },
   reset: () => confirmSheet('Erase everything?', 'Your games, stats, streaks and settings will be gone for good.', 'Erase', () => { g = null; view = 'home'; wipe(); location.reload(); }),

@@ -1,9 +1,12 @@
 // The version that's running, shown by tapping the name on the home page. Raise
 // `n` for every release and say what's new in it. `npm test` checks that you did.
 export const RELEASE = {
-  n: 5,
+  n: 6,
   on: '2026-12-29',
   news: [
+    'Played in both the app and your browser? Copy your scores from one and paste them in the other, in Settings.',
+    'On an iPhone, copy a friend’s link and tap Open a copied link to play it in the app.',
+    'Boss links now open the boss you beat, even weeks later.',
     'Links to a hat-trick or a day’s results now open that day, at the right type.',
     'Fixed: some Bendy puzzles, and the first boss, couldn’t always be finished. A stuck game is put right when you open it.',
     'On your home screen, it’s now called Search for Words.',

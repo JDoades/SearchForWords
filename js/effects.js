@@ -6,6 +6,9 @@ import { HUES } from './board.js';
 
 /** The colour of a word, by its place in the list. */
 const shade = (k) => `oklch(70% .19 ${HUES[((k % HUES.length) + HUES.length) % HUES.length]})`;
+let glyphs = null;
+/** What confetti is made of: paper, or paper with some of these mixed in. */
+export const confetti = (name) => { glyphs = { hearts: ['❤️', '💛', '💙', '💜'], stars: ['⭐', '🌟', '✨'], snow: ['❄️', '⛄', '☃️'], ghosts: ['👻'] }[name] || null; };
 const rand = (a, b) => a + Math.random() * (b - a);
 const letterOf = (el) => el?.querySelector('b');
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -106,6 +109,8 @@ export function celebrate(board, els, words, letters, from, far, on) {
     });
     pop(mx, my, 150, 0, 1000);
     cannons(60);
+    // A hat-trick earns hats.
+    if (on.hats) for (let k = 0; k < 34; k++) bits.push({ ...scrap(rand(0, w), h + rand(20, 260), rand(-120, 120), -rand(900, 1750)), glyph: '🎩', size: rand(26, 58) });
     show.play();
   });
   // Three more, up above the board, while the letters come home.
@@ -127,6 +132,56 @@ export function celebrate(board, els, words, letters, from, far, on) {
   const began = performance.now(), skip = () => performance.now() - began > 500 && later(0, result);
   addEventListener('click', skip, true);
   stopShow = () => { timers.forEach(clearTimeout); live.forEach((a) => a.cancel()); removeEventListener('click', skip, true); show.end(); stopShow = null; };
+}
+
+/**
+ * The end of a weekly boss. It looms over the board, takes a hit from the words
+ * they found, one after another, then goes up in smoke. `words` is a list of
+ * { w, at, k }. Calls the same functions as celebrate.
+ */
+export function slay(board, els, words, face, far, on) {
+  stop();
+  const show = overlay(), { bits, width: w, height: h } = show, r = board.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, timers = [], live = [];
+  const later = (ms, fn) => timers.push(setTimeout(fn, ms)), move = (el, frames, opts) => { const a = el.animate(frames, opts); live.push(a); return a; };
+  const foe = document.createElement('div');
+  foe.className = 'foe'; foe.setAttribute('aria-hidden', 'true'); foe.textContent = face;
+  foe.style.cssText = `left:${x}px;top:${y}px;font-size:${r.width * 0.6}px`;
+  document.body.append(foe);
+  const spray = (many, v, extra = {}) => { for (let k = 0; k < many; k++) { const a = rand(0, Math.PI * 2), s = rand(0.2, 1) * v; bits.push({ ...scrap(x, y, Math.cos(a) * s, Math.sin(a) * s - v * 0.3), ...extra }); } show.play(); };
+  els.forEach((el) => move(el, [{}, { opacity: 0.35 }], { duration: 300, fill: 'forwards' }));
+  move(foe, [{ transform: 'translate(-50%,-50%) scale(0) rotate(-20deg)' }, { transform: 'translate(-50%,-50%) scale(1.15)', offset: 0.7 }, { transform: 'translate(-50%,-50%)' }], { duration: 460, easing: 'ease-out' });
+  // Nine hits are plenty, so a long list sends a spread of its words.
+  const many = Math.min(9, words.length), hits = Array.from({ length: many }, (_, k) => words[Math.floor((k * words.length) / many)]);
+  let at = 620;
+  hits.forEach(({ w: word, at: cells, k: hue }, n) => {
+    const from = els[cells[0]].getBoundingClientRect(), d = n + 1;
+    later(at, () => {
+      const b = document.createElement('b'); b.className = 'shot'; b.textContent = word; b.style.color = shade(hue); foe.after(b);
+      const half = b.offsetWidth / 2, fly = move(b, [{ transform: `translate(${Math.min(from.x, w - half * 2)}px,${from.y}px) scale(.8)` }, { transform: `translate(${x - half}px,${y - 20}px) scale(1.5) rotate(${d % 2 ? 24 : -24}deg)` }], { duration: 230, easing: 'ease-in' });
+      fly.onfinish = fly.oncancel = () => b.remove();
+      later(230, () => {
+        on.step(n); spray(12, 420, { fill: shade(hue) });
+        const s = 1 - d * 0.045, lean = d % 2 ? 9 : -9;
+        move(foe, [{ transform: `translate(${lean * 2 - 50}%,-54%) scale(${s * 0.86}) rotate(${lean * 1.6}deg)`, filter: 'brightness(2.2)' }, { transform: `translate(-50%,-50%) scale(${s})`, filter: 'none' }], { duration: 210, easing: 'ease-out', fill: 'forwards' });
+      });
+    });
+    at += 290 - d * 14;
+  });
+  later(at + 260, () => move(foe, [{ transform: 'translate(-50%,-50%) scale(.6)' }, { transform: 'translate(-46%,-50%) scale(.75) rotate(8deg)' }, { transform: 'translate(-54%,-50%) scale(.9) rotate(-8deg)' }, { transform: 'translate(-50%,-50%) scale(1.5)', filter: 'brightness(3)' }], { duration: 420, fill: 'forwards' }));
+  later(at + 680, () => {
+    foe.remove(); on.burst();
+    live.splice(0).forEach((a) => a.cancel());
+    spray(170, 1150); spray(14, 700, { glyph: '💥', size: 44 });
+    for (const side of [0, 1]) for (let k = 0; k < 60; k++) bits.push(scrap(side ? w + 10 : -10, h * rand(0.5, 0.85), (side ? -1 : 1) * rand(120, 900), -rand(500, 1450)));
+    els.forEach((el, i) => move(letterOf(el), [{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(1.3)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: 520, delay: far(i) * 45, fill: 'backwards', easing: 'ease-out' }));
+  });
+  let shown = false;
+  const tidy = () => { removeEventListener('click', skip, true); timers.forEach(clearTimeout); live.splice(0).forEach((a) => a.cancel()); foe.remove(); };
+  const result = () => { if (shown) return; shown = true; tidy(); on.ready(); show.play(true); };
+  later(at + 1950, result);
+  const began = performance.now(), skip = () => performance.now() - began > 500 && later(0, result);
+  addEventListener('click', skip, true);
+  stopShow = () => { tidy(); show.end(); stopShow = null; };
 }
 
 /**
@@ -168,7 +223,7 @@ export function rain(sheet) {
 }
 
 /** One piece of confetti, in word `d`'s colour or any. `sink` is how fast it ends up falling. */
-const scrap = (x, y, vx, vy, d) => ({ x, y, vx, vy, turn: rand(0, 6), spin: rand(-6, 6), flip: rand(0, 6), size: rand(7, 14), long: rand(0.5, 1.1), round: Math.random() < 0.3, fill: shade(d || (Math.random() * 8) | 0), drag: rand(0.6, 1.5), sink: 260 });
+const scrap = (x, y, vx, vy, d) => ({ x, y, vx, vy, turn: rand(0, 6), spin: rand(-6, 6), flip: rand(0, 6), size: rand(7, 14), long: rand(0.5, 1.1), round: Math.random() < 0.3, ...(glyphs && Math.random() < 0.45 ? { glyph: glyphs[(Math.random() * glyphs.length) | 0], size: rand(16, 28) } : {}), fill: shade(d || (Math.random() * 8) | 0), drag: rand(0.6, 1.5), sink: 260 });
 
 /** A see-through layer over the whole app. */
 function overlay() {
@@ -182,11 +237,11 @@ function stage(width, height) {
   const el = document.createElement('canvas'), x = el.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1), bits = [], stamps = {};
   el.setAttribute('aria-hidden', 'true');
   // Drawing each letter once and copying it is far quicker than drawing text.
-  const stamp = (c1, hue) => {
+  const stamp = (c1, hue = 0) => {
     const k = `${c1}${hue % HUES.length}`;
     if (stamps[k]) return stamps[k];
     const c = document.createElement('canvas'), s = (c.width = c.height = 96), y = c.getContext('2d');
-    y.font = `750 ${s * 0.86}px 'Atkinson Next', system-ui, sans-serif`; y.textAlign = 'center'; y.textBaseline = 'middle'; y.fillStyle = shade(hue);
+    y.font = `750 ${s * (/[A-Z]/.test(c1) ? 0.86 : 0.72)}px 'Atkinson Next', system-ui, sans-serif`; y.textAlign = 'center'; y.textBaseline = 'middle'; y.fillStyle = shade(hue);
     y.fillText(c1, s / 2, s * 0.54);
     return (stamps[k] = c);
   };
@@ -213,7 +268,7 @@ function stage(width, height) {
       if (b.y > s.height + 60 || b.life < 0.01) { bits.splice(k, 1); continue; }
       x.globalAlpha = s.alpha * (b.life ? Math.min(1, b.life / 0.35) : 1);
       x.setTransform(dpr, 0, 0, dpr, b.x * dpr, b.y * dpr); x.rotate(b.turn);
-      if (b.letter) x.drawImage(stamp(b.letter, b.hue), -b.size / 2, -b.size / 2, b.size, b.size);
+      if (b.letter || b.glyph) x.drawImage(stamp(b.glyph || b.letter, b.glyph ? 0 : b.hue), -b.size / 2, -b.size / 2, b.size, b.size);
       else {
         x.fillStyle = b.fill;
         if (b.round) { x.beginPath(); x.arc(0, 0, b.size * 0.4, 0, 7); x.fill(); } else { x.scale(1, Math.cos(b.flip)); x.fillRect(-b.size / 2, (-b.size * b.long) / 2, b.size, b.size * b.long); }

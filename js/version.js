@@ -1,9 +1,18 @@
 // The version that's running, shown by tapping the name on the home page. Raise
 // `n` for every release and say what's new in it. `npm test` checks that you did.
 export const RELEASE = {
-  n: 2,
+  n: 3,
   on: '2026-12-29',
   news: [
+    'On your home screen, it’s now called Search for Words.',
+    'A boss puzzle arrives every Sunday. Can you beat it?',
+    'Monthly trophies, and streak savers for the day you forget.',
+    'Finish Easy, Medium and Hard on the same day for a hat-trick.',
+    'Race the ghost of your best game. Challenge a friend and they’ll race yours.',
+    'After a game, see where you got stuck and practise for it.',
+    'New pens, highlighters and confetti to unlock.',
+    'Your year in word searches, as an animation and a picture to share.',
+    'Every type now has its own very easy lesson. Pick a type and tap Show me.',
     'Swiping a word at the edge of the screen no longer takes you back a page.',
   ],
 };

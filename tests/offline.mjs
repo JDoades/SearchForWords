@@ -21,6 +21,8 @@ try {
   let made = 0;
   for (const { id: t } of TYPES) for (const { id: d } of levelsFor(t)) { made++; await page.locator(`[data-act=type][data-v=${t}]`).tap(); await page.locator(`[data-act=newGame][data-d=${d}]`).tap(); await page.locator('#board').waitFor(); await act('leave').tap(); }
   assert.equal(made, 45); console.log(`ok   ${made} puzzles made`);
+  await act('boss').tap(); await page.locator('#race.health').waitFor({ timeout: 30000 }); await act('leave').tap(); console.log('ok   the weekly boss');
+  await page.locator('[data-act=type][data-v=classic]').tap(); await page.locator('[data-act=newGame][data-d=easy]').tap(); await page.locator('#board').waitFor(); await act('leave').tap();
   await act('resume').tap(); await act('hint').tap(); await act('hintMore').tap(); await page.locator('.player').waitFor(); await act('hintApply').tap(); await act('leave').tap();
   console.log('ok   hints');
   await page.locator('#tabs [data-v=learn]').tap(); await page.locator('[data-act=watch][data-k=rare]').tap(); await page.locator('.player').waitFor(); await act('practise').tap(); await page.locator('.tools').waitFor(); await act('leave').tap();

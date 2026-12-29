@@ -1,4 +1,7 @@
 export const ICONS = {
+  lock: '<rect x="5.500" y="11" width="13" height="9" rx="2"/><path d="M8.500 11V8a3.500 3.500 0 017 0v3"/>',
+  cup: '<path d="M7.500 4h9v5.500a4.500 4.500 0 01-9 0z" fill="currentColor"/><path d="M7.500 5.500H4.200c0 3.500 1.300 5 3.800 5.200M16.500 5.500h3.300c0 3.500-1.300 5-3.800 5.200M12 14v3.500M8.500 20h7M10 20c0-1.700.7-2.500 2-2.500s2 .8 2 2.500"/>',
+  shield: '<path d="M12 3.500l7 2.500v5.500c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6z"/><path d="M9 12l2.200 2.200L15.200 10"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   next: '<path d="M9 5l7 7-7 7"/>',
   gear: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.7"/><circle cx="8" cy="17" r="2.7"/>',
@@ -57,6 +60,9 @@ export const BADGES = [
   { id: 'quick', name: 'Espresso', how: 'Finish a Mini in under 30 seconds', ok: (s) => s.small && s.last.t < 30 },
   { id: 'sweep', name: 'Clean sweep', how: 'Finish all of a day’s puzzles in one type', ok: (s) => s.sweep },
   { id: 'set', name: 'Full set', how: 'Finish every difficulty', ok: (s) => s.diffs >= 7 },
+  { id: 'hat', name: 'Hat-trick', how: 'Finish a day’s Easy, Medium and Hard in one type', ok: (s) => s.hat },
+  { id: 'boss', name: 'Giant slayer', how: 'Beat a weekly boss', ok: (s) => s.bosses >= 1 },
+  { id: 'bosses', name: 'Boss of bosses', how: 'Beat 8 weekly bosses', ok: (s) => s.bosses >= 8 },
   { id: 'words', name: 'Wordsmith', how: 'Find 1,000 words', ok: (s) => s.words >= 1000 },
   { id: 'themes', name: 'Well read', how: 'Finish puzzles on 25 different themes', ok: (s) => s.themes >= 25 },
 ];

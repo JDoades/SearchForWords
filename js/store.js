@@ -11,7 +11,7 @@ export function save(key, value) {
   try { localStorage.setItem(PRE + key, JSON.stringify(value)); return true; }
   catch { memory[key] = value; return false; }
 }
-const KEYS = ['settings', 'games', 'records', 'daily', 'badges', 'prefs', 'replays', 'coach'];
+const KEYS = ['settings', 'games', 'records', 'daily', 'badges', 'prefs', 'replays', 'coach', 'bosses', 'ghosts'];
 export const exportAll = () => ({ app: 'searchforwords', v: 1, data: Object.fromEntries(KEYS.map((k) => [k, load(k, null)])) });
 export function importAll(obj) {
   if (obj?.app !== 'searchforwords' || !obj.data || typeof obj.data !== 'object') return false;
@@ -24,7 +24,7 @@ export function wipe() {
 
 export const DEFAULTS = {
   errors: 'count', limit: 0, near: true, spotDefault: false,
-  pen: 'fill', rainbow: true, fade: false, got: 'strike', order: 'az',
-  timer: true, haptics: true, awake: true, sounds: true,
+  pen: 'fill', ink: 'bright', rainbow: true, fade: false, got: 'strike', order: 'az',
+  timer: true, ghost: true, confetti: 'paper', haptics: true, awake: true, sounds: true,
   theme: 'auto', accent: 'green', letters: 'normal', lower: false, motion: true,
 };

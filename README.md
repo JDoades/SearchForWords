@@ -9,7 +9,12 @@ A word search app for phones that installs to the home screen and works offline.
 - 94 themes to choose from, or a surprise.
 - Hints that start with a free nudge and end with the word found on the board, step by step.
 - A spotlight for a word's first letter, a pencil for marking letters, and a grid you can turn.
-- A replay of each finished game that stops where you got stuck.
+- A boss puzzle every Sunday, the same for everyone, that loses health as you find its words.
+- Streaks with savers for missed days, monthly trophies, daily hat-tricks, and pens, highlighters and confetti to unlock.
+- A ghost of your best game to race. Challenge links carry your pace, so a friend races your ghost.
+- A year in review, as an animation and a picture to share. It's on the home page from 26 December to 7 January, and in Stats all year.
+- A very easy lesson for each type.
+- A replay of each finished game that stops where you got stuck. The result says which word held you up longest.
 - 12 techniques, each with a worked example and practice, and suggestions based on the hints you've needed.
 - Links that challenge a friend to beat your time, and emoji results for the dailies.
 - Puzzles from your own words, to play or send.
@@ -32,7 +37,10 @@ Raise the number in `js/version.js`, say what's new, then run `npm run stamp`. P
 | `js/extras.js` | Clues, emoji, jokes and sayings |
 | `js/explain.js` | Breaks a hint into animated steps |
 | `js/coach.js` | What to practise, and where a finished game got stuck |
-| `js/tour.js` | The two guided lessons: the rules, then the tools |
+| `js/tour.js` | The guided lessons: the rules, the tools, and one for each type |
+| `js/rewards.js` | Streaks, savers, trophies, hat-tricks, unlocks and ghosts, all worked out from saved results |
+| `js/boss.js` | The weekly boss: who it is, and its puzzle |
+| `js/review.js` | The year in review, and its picture |
 | `js/board.js` | Draws the grid and highlights, and reads swipes and taps |
 | `js/effects.js` | Animations for dealing, playing and winning |
 | `js/scan.js` | Finds a grid of letters in a photo and reads it |

@@ -1,6 +1,6 @@
 {
   "name": "Search for Words",
-  "short_name": "Words",
+  "short_name": "Search for Words",
   "description": "Word searches in seven types and seven difficulties, with step-by-step hints and new puzzles every day.",
   "id": "./",
   "start_url": "./",

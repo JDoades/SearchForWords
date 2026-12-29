@@ -6,6 +6,7 @@
 import { PLANS, SKILLS, levelsFor, themesFor, typeById } from './engine.js';
 import { JOKES, SAYINGS } from './extras.js';
 import { BADGES } from './content.js';
+import { trimmed } from './rewards.js';
 
 const LINE = 'Search for Words scores. In Search for Words, open Settings and tap Paste my scores.';
 export const packScores = (all) => `${LINE}\n${JSON.stringify(all)}`;
@@ -35,6 +36,7 @@ function record(r) {
   if (!r || !isKind(r.v, r.d) || !real(r.t) || !real(r.at, Date.now() + 1728e5)) return null;
   const out = { ...(isId(r.id) ? { id: r.id } : {}), d: r.d, v: r.v, ...(themeOf(r.v, r.th) ? { th: r.th } : {}), t: r.t, m: count(r.m), h: count(r.h), p: r.p ? 1 : 0, b: typeof r.b === 'string' && /^[0-7]{1,60}$/.test(r.b) ? r.b : '', at: r.at };
   if (isDay(r.k)) out.k = r.k; else if (isDay(r.boss)) out.boss = r.boss;
+  if (typeof r.q === 'string' && /^(p=[a-z]+\.[a-z]+\.[\w-]{1,40}\.[\w-]{1,40}\.\d{1,4}|own=[\w-]{1,6000})$/.test(r.q)) out.q = r.q;
   return out;
 }
 /** The puzzle itself, or null. Clues, pictures, themes and messages are looked up here rather than believed. */
@@ -93,7 +95,7 @@ export function merge(mine, theirs) {
   const same = (r) => (r.k ? `${r.k}:${r.v}:${r.d}` : r.boss ? `boss:${r.boss}` : r.id || `${r.at}:${r.t}`);
   const records = list(mine.records).slice(), seen = new Set(records.flatMap((r) => [same(r), r.id].filter(Boolean)));
   for (const r of list(theirs.records).map(record)) if (r && !seen.has(same(r)) && !seen.has(r.id)) { seen.add(same(r)); if (r.id) seen.add(r.id); records.push(r); added.results++; }
-  out.records = records.sort((a, b) => a.at - b.at).slice(-2000);
+  out.records = trimmed(records.sort((a, b) => a.at - b.at));
 
   out.daily = Object.fromEntries(Object.entries(mine.daily || {}).map(([k, x]) => [k, { ...x }]));
   for (const [k, day] of each(theirs.daily)) if (isDay(k)) for (const [s, x] of each(day)) {

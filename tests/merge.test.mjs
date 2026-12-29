@@ -38,6 +38,10 @@ test('every kind of unfinished game and replay comes across whole', () => {
     for (const k of ['found', 'order', 'log', 'told', 'dots', 'turn', 't', 'usedSpot']) assert.deepEqual(data.games[0][k], x[k], k);
   }
 });
+test('results keep their puzzle’s link, but only the newest made-up ones', () => {
+  const many = Array.from({ length: 40 }, (_, i) => rec(`o${i}`, i + 1, { q: `own=${'x'.repeat(50)}` })), { data } = merge(none(), { ...none(), records: [...many, rec('p', 99, { q: 'p=classic.easy.abc.pets.1' })] });
+  assert.equal(data.records.filter((r) => r.q?.startsWith('own=')).length, 30); assert.equal(data.records[0].q, undefined); assert.equal(data.records.at(-1).q, 'p=classic.easy.abc.pets.1');
+});
 test('of two goes at one game, the one that got further is kept', () => {
   const p = make('classic'), w = (n) => ({ ...none(), games: [open(p, n)] });
   assert.equal(merge(w(1), w(3)).data.games[0].order.length, 3); assert.equal(merge(w(3), w(1)).data.games[0].order.length, 3); assert.equal(merge(w(1), w(3)).added.games, 0);
@@ -45,7 +49,7 @@ test('of two goes at one game, the one that got further is kept', () => {
 });
 test('a tampered paste can’t get anything odd in', () => {
   const bad = '<img src=x onerror=alert(1)>', p = make('clues'), s = make('secret'), swap = (q, more) => ({ ...copy(q), ...more }), words = (f) => copy(p).words.map(f);
-  const theirs = { records: [rec(bad, 1, { d: bad }), rec('x', 1, { v: bad }), rec('y', 1, { t: bad }), rec('z', 1, { b: bad, k: bad, th: bad, boss: bad, extra: bad }), null, 5, rec('later', Date.now() * 2)], daily: { [bad]: { 'classic:easy': day(1) }, '2026-02-31': { 'classic:easy': day(1) }, '2026-03-01': { [bad]: day(1), 'classic:easy': { t: bad }, 'classic:easy:x': day(1), 'classic:hard': { ...day(1), marks: [bad] } } },
+  const theirs = { records: [rec(bad, 1, { d: bad }), rec('x', 1, { v: bad }), rec('y', 1, { t: bad }), rec('z', 1, { b: bad, k: bad, th: bad, boss: bad, q: `own=${bad}`, extra: bad }), null, 5, rec('later', Date.now() * 2)], daily: { [bad]: { 'classic:easy': day(1) }, '2026-02-31': { 'classic:easy': day(1) }, '2026-03-01': { [bad]: day(1), 'classic:easy': { t: bad }, 'classic:easy:x': day(1), 'classic:hard': { ...day(1), marks: [bad] } } },
     badges: { [bad]: 1, first: bad }, bosses: { [bad]: day(1) }, ghosts: { [bad]: { t: 1 }, 'classic:easy': { t: 1, pace: [bad] } }, coach: { [bad]: { n: 1, ok: 1 } }, replays: [{ id: 'r', p, t: 1, found: [], log: [[1, bad, 1]] }],
     games: [open(p, 1, { id: bad }), open(p, 1, { id: 'k', kind: bad }), open(p, 1, { id: 'l', found: [bad] }), open(p, 1, { id: 'm', log: [[1, 0, bad]] }), open(p, 1, { id: 'n', kind: 'daily', date: bad }), open(p, 1, { id: 'o', order: [1] }),
       ...[swap(p, { grid: bad }), swap(p, { theme: bad }), swap(p, { words: words((w) => ({ ...w, w: bad })) }), swap(p, { words: words((w) => ({ ...w, at: [0, 0, 0] })) }), swap(s, { say: bad }), swap(s, { ask: bad }), swap(p, { seed: bad })].map((q, i) => open(q, 1, { id: `p${i}` })),

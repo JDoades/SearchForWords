@@ -769,9 +769,9 @@ function win() {
   if (g.beat) text = t < g.beat.t ? `You beat ${fmt(g.beat.t)} by ${fmt(g.beat.t - t)}.` : t === g.beat.t ? `A dead heat with ${fmt(g.beat.t)}.` : `${fmt(g.beat.t)} still stands. You were ${fmt(t - g.beat.t)} behind.`;
   if (ranked()) {
     const prev = bestTime(g.level, g.type);
-    const rec = { id: g.id, d: g.level, v: g.type, th: g.theme, t, m: g.mistakes, h: g.hints, p: g.usedSpot ? 1 : 0, b: marked.join(''), at: Date.now(), ...(g.kind === 'daily' ? { k: g.date } : g.kind === 'boss' ? { boss: g.date } : {}) };
+    const rec = { id: g.id, d: g.level, v: g.type, th: g.theme, t, m: g.mistakes, h: g.hints, p: g.usedSpot ? 1 : 0, b: marked.join(''), at: Date.now(), ...(g.kind === 'daily' ? { k: g.date } : g.kind === 'boss' ? { boss: g.date } : { q: madeFrom(g.p) }) }; // enough to share this very puzzle later
     records.push(rec);
-    records = records.slice(-2000);
+    records = rewards.trimmed(records);
     save('records', records);
     if (g.kind === 'daily' && !solvedOn(g.date, g.type, g.level)) {
       (daily[g.date] ||= {})[slot(g.type, g.level)] = { t, on: g.date === dayKey(), m: rec.m, h: rec.h, p: rec.p, marks: marked };
@@ -1238,8 +1238,20 @@ function resultText({ title, name, level, type, t, m, h, p, marks: how, streak =
 }
 const dayTitle = (k) => `${NAME} Daily, ${shortDay(k)}`;
 const dailyLink = (k, type, level) => `${baseURL()}#daily=${k}.${level}${type === 'classic' ? '' : `.${type}`}`;
-/** A whole day's puzzles, opened at one type if they're all of it. */
-const dayLink = (k, type) => `${baseURL()}#daily=${k}${type ? `.${type}` : ''}`;
+/** Several from one day: each type, then a digit for each of its levels. `#daily=2027-01-05.all.emoji123-mini1` */
+const dayLink = (k, list) => `${baseURL()}#daily=${k}.all.${TYPES.map((v) => [v.id, list.filter((x) => x.type === v.id).map((x) => LEVELS.findIndex((l) => l.id === x.level)).join('')]).filter((x) => x[1]).map((x) => x.join('')).join('-')}`;
+const readDay = (text = '') => text.split('-').flatMap((part) => { const [, type, ns] = /^([a-z]+)(\d+)$/.exec(part) || []; return typeById(type) ? [...new Set(ns)].filter((n) => levelsFor(type).includes(LEVELS[n])).map((n) => ({ type, level: LEVELS[n].id })) : []; });
+/** What a friend finished in a day, each one a tap away. */
+function linkedDay(k, list) {
+  if (!list.length) return go('daily');
+  if (list.length === 1) return playDaily(k, list[0].type, list[0].level);
+  // Behind it, the Daily page for the same day and type.
+  prefs.type = list[0].type; savePrefs(); go('daily');
+  const one = list.every((x) => x.type === list[0].type), title = k === dayKey() ? 'today' : `on ${shortDay(k)}`;
+  openSheet(sheetHead(`${one && list[0].type !== 'classic' ? typeName(list[0].type) : 'Dailies'} ${title}`) + `<p>These are the exact games that were shared. They’re the same for everyone.</p><div class="list">${list.map(({ type, level }) => {
+    const r = solvedOn(k, type, level), open = openDaily(k, type, level);
+    return `<button class="row" data-act="playLinked" data-k="${k}" data-t="${type}" data-d="${level}">${dots(LEVELS.findIndex((l) => l.id === level) + 1)}<span class="grow"><strong>${grade(level, type)}</strong></span><span class="end num">${r ? fmt(r.t) : open ? progress(open) : 'Play'}</span></button>`; }).join('')}</div>`);
+}
 function shareDaily(k, type, level) {
   const r = solvedOn(k, type, level);
   if (r) share(resultText({ title: dayTitle(k), level, type, t: r.t, m: r.m, h: r.h, p: r.p, marks: r.marks, streak: r.on ? streaks().now : 0 }, dailyLink(k, type, level)));
@@ -1247,14 +1259,14 @@ function shareDaily(k, type, level) {
 /** Three results in one message. Each has its own number of words, so their grids go one under another. */
 function shareHat(k, type) {
   const st = streaks().now;
-  share([`${NAME} Hat-trick 🎩 ${shortDay(k)}`, ...(type === 'classic' ? [] : [typeName(type)]), ...(st > 1 && k === dayKey() ? [`🔥 ${st}`] : []), ...rewards.HAT.flatMap((d) => { const r = solvedOn(k, type, d); return ['', `${levelById(d).name} ${fmt(r.t)}`, emojiGrid(r.marks)]; }), '', dayLink(k, type)].join('\n'));
+  share([`${NAME} Hat-trick 🎩 ${shortDay(k)}`, ...(type === 'classic' ? [] : [typeName(type)]), ...(st > 1 && k === dayKey() ? [`🔥 ${st}`] : []), ...rewards.HAT.flatMap((d) => { const r = solvedOn(k, type, d); return ['', `${levelById(d).name} ${fmt(r.t)}`, emojiGrid(r.marks)]; }), '', dayLink(k, rewards.HAT.map((level) => ({ type, level })))].join('\n'));
 }
 /** One result shares in full. Several share as a list. */
 function shareDay(k) {
   const all = TYPES.flatMap((v) => levelsFor(v.id).map((l) => ({ v, l, r: solvedOn(k, v.id, l.id) }))).filter((x) => x.r);
   if (all.length < 2) return all[0] && shareDaily(k, all[0].v.id, all[0].l.id);
   const st = all.some((x) => x.r.on) ? streaks().now : 0;
-  share([dayTitle(k), ...all.map(({ v, l, r }) => `${grade(l.id, v.id)} ${fmt(r.t)} ${[r.m ? `❌ ${r.m}` : '', r.h ? `💡 ${r.h}` : '', r.p ? '🟦' : ''].filter(Boolean).join(' ') || '✨'}`), ...(st > 1 ? [`🔥 ${st}`] : []), dayLink(k, all.every((x) => x.v === all[0].v) ? all[0].v.id : '')].join('\n'));
+  share([dayTitle(k), ...all.map(({ v, l, r }) => `${grade(l.id, v.id)} ${fmt(r.t)} ${[r.m ? `❌ ${r.m}` : '', r.h ? `💡 ${r.h}` : '', r.p ? '🟦' : ''].filter(Boolean).join(' ') || '✨'}`), ...(st > 1 ? [`🔥 ${st}`] : []), dayLink(k, all.map(({ v, l }) => ({ type: v.id, level: l.id })))].join('\n'));
 }
 const pack = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unpack = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
@@ -1262,9 +1274,9 @@ const unpack = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-
 function puzzleLink(x, extra = '') {
   if (x.kind === 'daily') return dailyLink(x.date, x.type, x.level);
   if (x.kind === 'boss') return `${baseURL()}#boss=${x.date}`;
-  const { p } = x;
-  return `${baseURL()}#${p.theme ? `p=${[p.type, p.level, p.seed, p.theme, GEN].join('.')}` : `own=${pack(JSON.stringify([p.title, p.rows, p.cols, p.grid, p.words.map((w) => w.w).join(' '), p.level]))}`}${extra}`;
+  return `${baseURL()}#${madeFrom(x.p)}${extra}`;
 }
+const madeFrom = (p) => (p.theme ? `p=${[p.type, p.level, p.seed, p.theme, GEN].join('.')}` : `own=${pack(JSON.stringify([p.title, p.rows, p.cols, p.grid, p.words.map((w) => w.w).join(' '), p.level]))}`);
 function shareResult() {
   if (g.kind === 'daily') return shareDaily(g.date, g.type, g.level);
   if (g.kind === 'boss') return shareBoss(g.date);
@@ -1273,11 +1285,15 @@ function shareResult() {
   dare(mine, g);
 }
 /** A result with the puzzle to try, if there's still a copy of it. */
-const dare = (r, x, pace = x ? rewards.packPace(rewards.paceOf({ log: x.log, t: Math.max(1, r.t) })) : '') => share(resultText({ ...r, title: NAME, dare: x && 'Can you beat that?' }, x ? puzzleLink(x, `&c=${Math.max(1, r.t)}.${r.h}${pace ? `.${pace}` : ''}`) : baseURL()));
+function dare(r, x, q = x && madeFrom(x.p)) {
+  const pace = x ? rewards.packPace(rewards.paceOf({ log: x.log, t: Math.max(1, r.t) })) : '';
+  share(resultText({ ...r, title: NAME, dare: q && 'Can you beat that?' }, q ? `${baseURL()}#${q}&c=${Math.max(1, r.t)}.${r.h}${pace ? `.${pace}` : ''}` : baseURL()));
+}
 /** One of the recent games on the Stats page. */
 function shareRecord(r) {
   if (r.k && solvedOn(r.k, r.v, r.d)) return shareDaily(r.k, r.v, r.d);
-  dare({ name: nameOf(r), level: r.d, type: r.v, t: r.t, m: r.m, h: r.h, p: r.p, marks: [...r.b].map(Number) }, replays.find((x) => x.id === r.id));
+  if (r.boss && bosses[r.boss]) return shareBoss(r.boss);
+  dare({ name: nameOf(r), level: r.d, type: r.v, t: r.t, m: r.m, h: r.h, p: r.p, marks: [...r.b].map(Number) }, replays.find((x) => x.id === r.id), r.q);
 }
 /** A friend's puzzle, with their time to beat. The clock waits until you're ready. */
 function challenge(p, beat) {
@@ -1353,6 +1369,10 @@ function openLink(h) {
   if (h.startsWith('boss=')) { const k = h.slice(5), ok = isDay(k) && bossDay(fromKey(k)) === k; if (ok && k > dayKey()) toast('That boss hasn’t woken up yet.'); return ok && k <= dayKey() ? playBoss(k) : undefined; }
   if (h === 'continue') return games[0] && actions.resume({ id: games[0].id });
   const q = new URLSearchParams(h);
+  if (q.has('learn')) {
+    const k = Object.hasOwn(LESSONS, q.get('learn')) ? q.get('learn') : 'rules', open = games.find((x) => x.kind === 'tour' && x.lesson === k);
+    return open ? actions.resume({ id: open.id }) : actions.tour({ k });
+  }
   if (q.has('daily')) {
     const [k, level, type = 'classic'] = q.get('daily').split('.');
     const real = isDay(k);
@@ -1361,6 +1381,11 @@ function openLink(h) {
       if (level) { prefs.type = level; savePrefs(); }
       return go('daily');
     }
+    if (real && level === 'all' && k <= dayKey()) {
+      day = k; month = new Date(fromKey(k).getFullYear(), fromKey(k).getMonth(), 1);
+      return linkedDay(k, readDay(type));
+    }
+    if (real && level === 'all') { go('daily'); return toast('That day hasn’t started here yet.'); }
     if (!real || !typeById(type) || !levelsFor(type).some((l) => l.id === level)) return go('daily');
     if (k > dayKey()) { go('daily'); return toast('That day hasn’t started here yet.'); }
     return playDaily(k, type, level);
@@ -1481,6 +1506,7 @@ const actions = {
   resume: (d) => { const x = games.find((y) => y.id === d.id); if (x) { closeSheet(); g = x; enterGame(); } },
   saved: () => openSheet(sheetHead('In progress') + `<div class="list">${games.map((x) => `<div class="saved"><button class="row" data-act="resume" data-id="${x.id}">${B.mini(x.p, x.found)}<span class="grow"><strong>${gameTitle(x)}</strong><span>${about(x)}, ${fmt(x.t)}, ${progress(x)}</span></span></button><button class="icon-btn" data-act="discard" data-id="${x.id}" aria-label="Delete ${gameTitle(x)}">${icon('close')}</button></div>`).join('')}</div>`, render),
   discard: (d) => { const old = games; games = games.filter((x) => x.id !== d.id); save('games', games); games.length ? actions.saved() : closeSheet(); toast('Game deleted.', { label: 'Undo', run: () => { games = old; save('games', games); if (sheetOpen()) actions.saved(); else render(); } }); },
+  playLinked: (d) => { closeSheet(); playDaily(d.k, d.t, d.d); },
   playDaily: (d) => playDaily(d.k, prefs.type, d.d),
   pickDay: (d) => { day = d.k; render(); scrollTo({ top: 0, behavior: animated() ? 'smooth' : 'auto' }); },
   shareDay: (d) => shareDay(d.k),
@@ -1529,7 +1555,7 @@ const actions = {
     ${g.kind === 'practice' || g.kind === 'tour' ? '' : '<button data-act="sharePuzzle">Share this puzzle</button>'}${g.type === 'classic' || g.kind === 'tour' ? '' : `<button data-act="tour" data-k="${g.type}">How ${typeName(g.type)} works</button>`}<button data-act="settings">Settings</button><button data-act="askRestart">Start again</button>${g.done ? '' : '<button data-act="askReveal">Show me where they all are</button>'}</div>`),
   clearDots: () => { closeSheet(); g.dots = []; saveGame(); paint(); },
   sharePuzzle: () => { closeSheet(); share('Try this word search.', puzzleLink(g)); },
-  shareResult, shareRecord: (d) => shareRecord(records[d.n]), shareFirst: () => share(`I just finished my first word search! 🎉\n${baseURL()}`),
+  shareResult, shareRecord: (d) => shareRecord(records[d.n]), shareFirst: () => share(`I just finished my first word search! 🎉\n${baseURL()}#learn=${g.lesson}`),
   askRestart: () => confirmSheet('Start again?', 'Every word you’ve found goes back, and the timer resets.', 'Start again', restart),
   doRestart: () => { closeSheet(); restart(); },
   askReveal: () => confirmSheet('Show every word?', 'This ends the game, and it won’t count in your stats.', 'Show them', () => { g.revealed = true; left().forEach((i) => { g.found[i] = g.p.words[i].at; g.order.push(i); }); paused = false; fresh = -1; win(); }),

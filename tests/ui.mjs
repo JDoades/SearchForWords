@@ -113,8 +113,8 @@ const groups = {
       const all = await saved('daily'); all[await back(0)] = { 'mini:easy': done, 'mini:hard': { ...done, t: 900 } }; await store('daily', all); await page.reload(); await page.locator('#tabs [data-v=daily]').tap(); await page.locator('[data-act=type][data-v=mini]').tap(); assert.match(await page.locator('#app').textContent(), /2 of 3 so far/);
       await finish(await open('mini', 'medium')); await page.locator('.result').waitFor({ timeout: 20000 }); await page.waitForTimeout(900); await shot('rewards-hat');
       assert.match(await page.locator('.result').textContent(), /Hat-trick!.*Star confetti unlocked/s); await act('shareHat').tap(); const text = await shared();
-      assert.match(text, /^Search for Words Hat-trick 🎩 .+\nMini\n🔥 11\n\nEasy 1:40\n🟩🟩🟩🟩\n\nMedium \d+:\d\d\n[^\n]+\n\nHard 15:00\n🟩🟩🟩🟩\n\nhttp.*#daily=\d{4}-\d\d-\d\d\.mini$/u); await act('quit').tap();
-      const on = () => page.locator('[data-act=type][aria-pressed=true]').getAttribute('data-v'); await visit('#daily=2026-11-20.bendy'); assert.equal(await on(), 'bendy'); assert.equal(await page.locator('.cal [aria-pressed=true]').getAttribute('data-k'), '2026-11-20'); await visit(`#${text.split('#')[1]}`); assert.equal(await on(), 'mini'); await visit('#daily=2026-11-20'); assert.equal(await on(), 'mini'); await visit('#daily=2999-01-01.bendy'); assert.equal(await on(), 'mini');
+      assert.match(text, /^Search for Words Hat-trick 🎩 .+\nMini\n🔥 11\n\nEasy 1:40\n🟩🟩🟩🟩\n\nMedium \d+:\d\d\n[^\n]+\n\nHard 15:00\n🟩🟩🟩🟩\n\nhttp.*#daily=\d{4}-\d\d-\d\d\.all\.mini123$/u); await act('quit').tap();
+      const on = () => page.locator('[data-act=type][aria-pressed=true]').getAttribute('data-v'); await visit('#daily=2026-11-20.bendy'); assert.equal(await on(), 'bendy'); assert.equal(await page.locator('.cal [aria-pressed=true]').getAttribute('data-k'), '2026-11-20'); await visit(`#${text.split('#')[1]}`); assert.deepEqual(await page.locator('[data-act=playLinked] strong').allTextContents(), ['Easy Mini', 'Medium Mini', 'Hard Mini']); assert.equal(await on(), 'mini'); await act('closeSheet').tap(); await visit('#daily=2026-11-20'); assert.equal(await on(), 'mini'); await visit('#daily=2999-01-01.bendy'); assert.equal(await on(), 'mini');
     });
     await step('trophies and unlocks are on the Stats page', async () => {
       const all = await saved('daily'); for (let d = 1; d <= 31; d++) all[`2025-01-${String(d).padStart(2, '0')}`] = { 'classic:easy': done }; for (let d = 1; d <= 21; d++) all[`2025-03-${String(d).padStart(2, '0')}`] = { 'classic:easy': done }; await store('daily', all); await page.reload();
@@ -203,6 +203,27 @@ const groups = {
       await app.setViewportSize({ width: 320, height: 568 }); await on('bring').tap(); await app.waitForTimeout(300); await snap('handoff-bring'); assert.ok(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await on('pasteScores').tap(); await says(app, 'Added 2 results'); assert.equal(await on('bring').count(), 0); assert.equal(await app.evaluate(() => document.documentElement.dataset.theme), 'paper');
     });
     assert.deepEqual(wrong, []); await other.close();
+  },
+  links: async ({ page, act, game, open, finish, swipe, visit, shot, step }) => {
+    // Shares it, wipes the phone, then opens the link as a friend would.
+    const done = { t: 100, on: true, m: 0, h: 0, p: 0, marks: [0, 0, 0, 0] }, put = (k, v) => page.evaluate(([k, v]) => { localStorage[`words:${k}`] = JSON.stringify(v); }, [k, v]);
+    const link = async (get) => { await page.evaluate(() => { window.shared = null; }); await get(); const { text = '', url = '' } = await page.evaluate(() => window.shared); return `${text} ${url}`.trim().match(/http\S+$/)[0]; }, friend = async (to) => { await page.evaluate(() => { localStorage.clear(); localStorage['words:installAsked'] = Date.now(); }); await visit(`#${to.split('#')[1]}`); };
+    const over = async () => { await page.locator('.result').waitFor({ timeout: 20000 }); };
+    await step('a day of different types opens exactly those, on that day', async () => {
+      await page.clock.setFixedTime(new Date(2026, 11, 29, 12)); const k = '2026-12-10'; await put('daily', { [k]: { 'classic:evil': done, 'mini:easy': done, 'bendy:hard': done } }); await page.reload(); await page.locator('#tabs [data-v=daily]').tap(); await page.locator(`[data-act=pickDay][data-k="${k}"]`).tap();
+      const to = await link(() => act('shareDay').tap()); assert.match(to, /#daily=2026-12-10\.all\.classic5-bendy3-mini1$/); await friend(to); const rows = page.locator('[data-act=playLinked]'); await rows.first().waitFor(); assert.deepEqual(await rows.locator('strong').allTextContents(), ['Evil', 'Hard Bendy', 'Easy Mini']); await page.waitForTimeout(400); await shot('links-day');
+      await rows.nth(1).tap(); await page.locator('#board').waitFor(); const g = await game(); assert.deepEqual([g.date, g.type, g.level], [k, 'bendy', 'hard']); await act('leave').tap(); assert.equal(await page.locator('.cal [aria-pressed=true]').getAttribute('data-k'), k);
+      for (const h of ['all', 'all.', 'all.nope9-mini', 'all.mini789']) { await visit(`#daily=${k}.${h}`); await page.locator('.boxes').waitFor(); assert.equal(await page.locator('#sheet [data-act=playLinked]').count(), 0, h); }
+    });
+    await step('a first finish links to that same first lesson', async () => {
+      await page.evaluate(() => localStorage.clear()); await page.reload(); await visit('#learn=rules'); await page.locator('#guide').waitFor(); const a = await game(); assert.equal(a.lesson, 'rules'); await act('tourNext').tap(); for (const w of ['CAT', 'DOG', 'BEE', 'ANT', '', 'FOX']) { if (w) await swipe(a.p.words.find((x) => x.w === w).at); await act('tourNext').tap(); } await act('tourEnd').tap(); await finish(await game()); await over(); const to = await link(() => act('shareFirst').tap()); assert.match(to, /#learn=rules$/); await friend(to); await page.locator('#guide').waitFor(); assert.equal((await game()).p.grid, a.p.grid);
+      await visit('#learn=constructor'); await page.locator('#guide').waitFor(); assert.equal((await game()).lesson, 'rules'); await act('leave').tap();
+    });
+    await step('results in Stats link to their own puzzle, even with no replay left', async () => {
+      await page.evaluate(() => localStorage.clear()); await page.reload(); await open('mini', 'easy'); await act('leave').tap(); const g = await open('mini', 'easy'); assert.equal(g.kind, 'normal'); await finish(g); await over(); await act('quit').tap(); await put('replays', []); await page.reload(); await page.locator('#tabs [data-v=stats]').tap();
+      const to = await link(() => act('shareRecord').tap()); assert.match(to, /#p=mini\.easy\..+&c=\d+\.0$/); await friend(to); await page.locator('#yes').tap(); assert.equal((await game()).p.grid, g.p.grid); await act('leave').tap();
+    });
+    await step('older day links still open that day', async () => { await visit('#daily=2026-12-10.mini'); await page.locator('.boxes').waitFor(); assert.equal(await page.locator('.cal [aria-pressed=true]').getAttribute('data-k'), '2026-12-10'); assert.equal(await page.locator('[data-act=type][aria-pressed=true]').getAttribute('data-v'), 'mini'); });
   },
   ghost: async ({ page, act, open, game, swipe, finish, saved, visit, shot, step }) => {
     const race = page.locator('#race');

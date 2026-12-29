@@ -93,3 +93,9 @@ export function unpackPace(text) {
   const p = text.match(/../g).map(Number);
   return p.every((n, k) => !k || n >= p[k - 1]) ? p : null;
 }
+
+/** The results worth keeping. Made-up puzzles have long links, so only the newest 30 can still be shared. */
+export function trimmed(records) {
+  let own = 0;
+  return records.slice(-2000).reverse().map((r) => { if (!r.q?.startsWith('own=') || ++own <= 30) return r; const { q, ...rest } = r; return rest; }).reverse();
+}

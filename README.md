@@ -41,6 +41,7 @@ Raise the number in `js/version.js`, say what's new, then run `npm run stamp`. P
 | `js/tour.js` | The guided lessons: the rules, the tools, and one for each type |
 | `js/rewards.js` | Streaks, savers, trophies, hat-tricks, unlocks and ghosts, all worked out from saved results |
 | `js/boss.js` | The weekly boss: who it is, and its puzzle |
+| `js/art.js` | The little picture of each type |
 | `js/merge.js` | Adds scores copied from another copy of the app to this one's |
 | `js/review.js` | The year in review, and its picture |
 | `js/board.js` | Draws the grid and highlights, and reads swipes and taps |

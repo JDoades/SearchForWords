@@ -18,16 +18,17 @@ try {
   page.on('pageerror', (e) => problems.push(e.stack)); page.on('requestfailed', (q) => problems.push(q.url()));
   page.on('request', (q) => { if (!q.url().startsWith(url) && !/^(data|blob):/.test(q.url())) outside.push(q.url()); });
   await page.goto(url);
+  const choose = async (t) => { await page.locator('#tabs [data-v=home]').tap(); await act('play').tap(); await page.locator(`[data-act=type][data-v=${t}]`).tap(); };
   let made = 0;
-  for (const { id: t } of TYPES) for (const { id: d } of levelsFor(t)) { made++; await page.locator(`[data-act=type][data-v=${t}]`).tap(); await page.locator(`[data-act=newGame][data-d=${d}]`).tap(); await page.locator('#board').waitFor(); await act('leave').tap(); }
+  for (const { id: t } of TYPES) for (const { id: d } of levelsFor(t)) { made++; await choose(t); await page.locator(`[data-act=newGame][data-d=${d}]`).tap(); await page.locator('#board').waitFor(); await act('leave').tap(); }
   assert.equal(made, 45); console.log(`ok   ${made} puzzles made`);
-  await act('boss').tap(); await page.locator('#race.health').waitFor({ timeout: 30000 }); await act('leave').tap(); console.log('ok   the weekly boss');
-  await page.locator('[data-act=type][data-v=classic]').tap(); await page.locator('[data-act=newGame][data-d=easy]').tap(); await page.locator('#board').waitFor(); await act('leave').tap();
+  await page.locator('#tabs [data-v=daily]').tap(); await act('boss').tap(); await page.locator('#race.health').waitFor({ timeout: 30000 }); await act('leave').tap(); console.log('ok   the weekly boss');
+  await choose('classic'); await page.locator('[data-act=newGame][data-d=easy]').tap(); await page.locator('#board').waitFor(); await act('leave').tap();
   await act('resume').tap(); await act('hint').tap(); await act('hintMore').tap(); await page.locator('.player').waitFor(); await act('hintApply').tap(); await act('leave').tap();
   console.log('ok   hints');
   await page.locator('#tabs [data-v=learn]').tap(); await page.locator('[data-act=watch][data-k=rare]').tap(); await page.locator('.player').waitFor(); await act('practise').tap(); await page.locator('.tools').waitFor(); await act('leave').tap();
   console.log('ok   worked examples and practice');
-  await page.locator('#tabs [data-v=home]').tap(); const [f] = await Promise.all([page.waitForEvent('filechooser'), act('scan').tap()]); await f.setFiles(blank); await page.locator('#sheet h2', { hasText: 'Couldn’t read' }).waitFor(); await page.locator('#sheet [data-act=create]').tap(); await page.locator('#board').waitFor();
+  await page.locator('#tabs [data-v=home]').tap(); await act('play').tap(); const [f] = await Promise.all([page.waitForEvent('filechooser'), act('scan').tap()]); await f.setFiles(blank); await page.locator('#sheet h2', { hasText: 'Couldn’t read' }).waitFor(); await page.locator('#sheet [data-act=create]').tap(); await page.locator('#board').waitFor();
   console.log('ok   the photo reader runs');
   assert.ok(await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((x) => x.status === 'loaded'); }));
   await page.goto('about:blank'); await page.goto(`${url}#daily`); await page.locator('.boxes').waitFor();

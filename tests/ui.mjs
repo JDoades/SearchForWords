@@ -14,13 +14,15 @@ async function run(group, fn) {
   const shot = (n) => shots && page.screenshot({ path: `${shots}/${n}.png` }), act = (a) => page.locator(`[data-act="${a}"]:visible`).first(), at = (i) => page.locator(`.cell[data-i="${i}"]`);
   const game = () => page.evaluate(() => JSON.parse(localStorage['words:games'])[0]), saved = (k) => page.evaluate((x) => JSON.parse(localStorage[`words:${x}`] || 'null'), k);
   const swipe = async (cells) => { const pts = []; for (const c of cells) { const r = await at(c).boundingBox(); pts.push([r.x + r.width / 2, r.y + r.height / 2]); } await page.mouse.move(...pts[0]); await page.mouse.down(); for (const q of pts.slice(1)) await page.mouse.move(...q, { steps: 2 }); await page.mouse.up(); };
-  const open = async (t, d) => { await page.locator(`[data-act=type][data-v=${t}]`).tap(); await page.locator(`[data-act=newGame][data-d=${d}]`).tap(); await page.locator('#board').waitFor(); return game(); };
+  /** Home, Play now, then a type, which leaves the difficulties on show. */
+  const choose = async (t) => { await page.locator('#tabs [data-v=home]').tap(); await act('play').tap(); await page.locator(`[data-act=type][data-v=${t}]`).tap(); await page.locator('[data-act=newGame]').first().waitFor(); };
+  const open = async (t, d) => { await choose(t); await page.locator(`[data-act=newGame][data-d=${d}]`).tap(); await page.locator('#board').waitFor(); return game(); };
   const finish = async (g) => { for (const [i, w] of g.p.words.entries()) if (!g.found[i]) await swipe(w.at); };
   const toast = (t) => page.locator('#toast.on', { hasText: t }).waitFor();
   const visit = async (hash) => { await page.goto('about:blank'); await page.goto(url + hash); if (group !== 'handoff' && /^#(p|own|daily|boss)(=|$)/.test(hash) && hash !== '#daily') await page.locator('#play-here').tap(); }; // iPhone links ask where to play, and only one group is about that
   const step = async (name, f) => { try { await f(); console.log('ok  ', name); } catch (e) { await shot(`failure-${group}`); console.log('FAIL', name); throw e; } };
   await page.goto(url);
-  await fn({ page, ctx, shot, act, at, game, saved, swipe, open, finish, toast, visit, step });
+  await fn({ choose, page, ctx, shot, act, at, game, saved, swipe, open, finish, toast, visit, step });
   assert.deepEqual(errors, [], group); await ctx.close();
 }
 const link = (p, extra = '') => `#p=${[p.type, p.level, p.seed, p.theme, 1].join('.')}${extra}`;
@@ -28,6 +30,14 @@ const own = (a) => `#own=${Buffer.from(JSON.stringify(a)).toString('base64url')}
 
 const groups = {
   play: async ({ page, act, at, game, swipe, open, toast, step, shot }) => {
+    await step('home is just the one button, and the rest is two steps in', async () => {
+      const seen = () => page.locator('#app button:visible').evaluateAll((b) => b.map((x) => x.dataset.act)), fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), tab = () => page.locator('#tabs [data-v=home][aria-current]').count();
+      assert.deepEqual(await seen(), ['about', 'settings', 'play', 'tour', 'install']); await shot('home');
+      for (const [w, h] of [[320, 568], [390, 664]]) { await page.setViewportSize({ width: w, height: h }); assert.ok(await fits()); assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), `all on one screen at ${w}`); await shot(`home-${w}`); }
+      await act('play').tap(); assert.equal(await page.locator('[data-act=type]').count(), 7); assert.ok(await tab()); for (const w of [320, 390]) { await page.setViewportSize({ width: w, height: 664 }); assert.ok(await fits()); await shot(`choose-${w}`); }
+      await page.locator('[data-act=type][data-v=classic]').tap(); assert.equal(await page.locator('[data-act=newGame]').count(), 7); assert.ok(await tab()); await shot('level'); await page.evaluate(() => { document.documentElement.dataset.theme = 'night'; }); await page.waitForTimeout(400); await shot('level-night'); await page.goBack(); await page.locator('[data-act=type]').first().waitFor(); await shot('choose-night'); await page.locator('[data-act=type][data-v=classic]').tap();
+      await page.goBack(); await page.locator('[data-act=type]').first().waitFor(); await page.goBack(); await act('play').waitFor();
+    });
     const g = await open('classic', 'nightmare'), w = g.p.words;
     await step('nothing overflows, and all 24 words fit on the list', async () => {
       for (const s of [[320, 568], [375, 667], [390, 844], [844, 390], [820, 1180], [1280, 800]]) {
@@ -54,10 +64,10 @@ const groups = {
     await step('pausing hides the letters', async () => { await act('pause').tap(); assert.equal(await page.locator('.board.hide').count(), 1); await page.locator('#cover').tap(); });
     await step('leaving and carrying on keeps everything', async () => { const x = await game(); await act('leave').tap(); await act('resume').tap(); assert.deepEqual((await game()).found, x.found); });
   },
-  daily: async ({ page, act, saved, open, finish, step, visit, game }) => {
+  daily: async ({ choose, page, act, saved, open, finish, step, visit, game }) => {
     await step('the first of a kind is the daily, and finishing it is remembered', async () => { const g = await open('mini', 'easy'); assert.equal(g.kind, 'daily'); await finish(g); await page.locator('.result').waitFor({ timeout: 20000 }); const [k] = Object.keys(await saved('daily')); assert.ok((await saved('daily'))[k]['mini:easy'].on); await act('shareResult').tap(); const s = await page.evaluate(() => window.shared); assert.match(s.text, /🟩🟩🟩🟩/); assert.match(s.text, /#daily=\d{4}-\d\d-\d\d\.easy\.mini/); });
     await step('it can be watched back, then back to the result', async () => { await act('replay').tap(); await page.locator('#film').waitFor(); await act('filmNext').tap(); await act('leave').tap(); await page.locator('.result').waitFor(); await act('quit').tap(); });
-    await step('the next one is an ordinary game, and a chosen theme skips the daily', async () => { await page.locator('#tabs [data-v=home]').tap(); assert.equal((await open('mini', 'easy')).kind, 'normal'); await act('leave').tap(); await act('themes').tap(); await page.locator('.themes [data-v]:not([data-v=""])').first().tap(); const g = await open('classic', 'easy'); assert.equal(g.kind, 'normal'); assert.equal(g.theme, (await saved('prefs')).themes.words); await finish(g); await page.locator('.result').waitFor(); await act('quit').tap(); });
+    await step('the next one is an ordinary game, and a chosen theme skips the daily', async () => { assert.equal((await open('mini', 'easy')).kind, 'normal'); await act('leave').tap(); await choose('classic'); await act('themes').tap(); await page.locator('.themes [data-v]:not([data-v=""])').first().tap(); const g = await open('classic', 'easy'); assert.equal(g.kind, 'normal'); assert.equal(g.theme, (await saved('prefs')).themes.words); await finish(g); await page.locator('.result').waitFor(); await act('quit').tap(); });
     await step('stats and the calendar show them', async () => { await page.locator('#tabs [data-v=stats]').tap(); assert.equal(await page.locator('.recent li').count(), 2); await page.locator('#tabs [data-v=daily]').tap(); assert.equal(await page.locator('.cal .done').count(), 1); assert.equal(await page.locator('.boxes .done').count(), 0); await page.locator('[data-act=type][data-v=mini]').tap(); await page.locator('.boxes .done').tap(); await page.locator('.result').waitFor(); });
     await step('links to other days work, and nonsense ones don’t break it', async () => { await visit('#daily=2026-11-05.hard.bendy'); await page.locator('#board').waitFor(); assert.equal((await game()).date, '2026-11-05'); await visit('#daily=2026-13-45.hard'); await page.locator('.boxes').waitFor(); await visit('#daily=2099-01-01.hard'); await page.locator('#toast.on').waitFor(); });
   },
@@ -75,10 +85,10 @@ const groups = {
     await step('the second, trying each tool', async () => { await page.locator('.result [data-act=tour]').tap(); const g = await game(); await page.locator('.word', { hasText: 'HORSE' }).tap(); await act('spot').tap(); await swipe(g.p.words[3].at); await act('turn').tap(); await page.waitForTimeout(400); await act('mark').tap(); await page.locator('.cell').nth(9).tap(); await act('mark').tap(); await act('hint').tap(); await act('hintClose').tap(); await act('tourEnd').tap(); await finish(await game()); await page.locator('.result').waitFor(); await act('quit').tap(); });
     await step('every technique plays through, and practice counts', async () => { await page.locator('#tabs [data-v=learn]').tap(); const n = await page.locator('[data-act=watch]').count(); assert.equal(n, 12); for (let i = 0; i < n; i++) { await page.locator('[data-act=watch]').nth(i).tap(); while (await act('sceneNext').count()) await act('sceneNext').tap(); assert.ok(await page.locator('.over .answer').count()); await act('leave').tap(); } await page.locator('[data-act=practise][data-k=down]').tap(); await finish(await game()); await page.locator('.result', { hasText: 'every one yourself' }).waitFor(); });
   },
-  learn: async ({ page, act, game, swipe, finish, step, shot }) => {
+  learn: async ({ choose, page, act, game, swipe, finish, step, shot }) => {
     const { LESSONS } = await import('../js/tour.js');
     for (const { id: v } of TYPES.slice(1)) await step(`${v}: its lesson can be played right through`, async () => {
-      const { stops, puzzle } = LESSONS[v]; await page.locator(`[data-act=type][data-v=${v}]`).tap(); if (v === 'secret') await shot('lessons-home'); await page.locator(`.card.learn[data-k=${v}]`).tap(); await page.locator('#guide').waitFor();
+      const { stops, puzzle } = LESSONS[v]; await choose(v); if (v === 'secret') await shot('lessons-home'); await page.locator(`.card.learn[data-k=${v}]`).tap(); await page.locator('#guide').waitFor();
       for (const [k, s] of stops.entries()) {
         for (const [w, h] of [[320, 568], [390, 664]]) { await page.setViewportSize({ width: w, height: h }); assert.deepEqual(await page.evaluate(() => {
           const R = [...document.querySelectorAll('.board, .tool, #guide')].filter((el) => el.getClientRects().length).map((el) => el.getBoundingClientRect()), out = [];
@@ -100,8 +110,7 @@ const groups = {
       await page.locator('#tabs [data-v=daily]').tap(); assert.equal(await page.locator('.figures dd').first().innerText(), '10'); assert.ok(await page.locator('.cal .saved').count() || new Date().getDate() < 5); await page.locator('.savers').scrollIntoViewIfNeeded(); await shot('rewards-savers');
     });
     await step('Easy, Medium and Hard on one day make a hat-trick', async () => {
-      const all = await saved('daily'); all[await back(0)] = { 'mini:easy': done, 'mini:hard': { ...done, t: 900 } }; await store('daily', all); await page.reload(); await page.locator('#tabs [data-v=home]').tap(); await page.locator('[data-act=type][data-v=mini]').tap();
-      await act('daily').tap(); assert.match(await page.locator('#sheet').textContent(), /2 of 3 so far/); await act('closeSheet').tap();
+      const all = await saved('daily'); all[await back(0)] = { 'mini:easy': done, 'mini:hard': { ...done, t: 900 } }; await store('daily', all); await page.reload(); await page.locator('#tabs [data-v=daily]').tap(); await page.locator('[data-act=type][data-v=mini]').tap(); assert.match(await page.locator('#app').textContent(), /2 of 3 so far/);
       await finish(await open('mini', 'medium')); await page.locator('.result').waitFor({ timeout: 20000 }); await page.waitForTimeout(900); await shot('rewards-hat');
       assert.match(await page.locator('.result').textContent(), /Hat-trick!.*Star confetti unlocked/s); await act('shareHat').tap(); const text = await shared();
       assert.match(text, /^Search for Words Hat-trick 🎩 .+\nMini\n🔥 11\n\nEasy 1:40\n🟩🟩🟩🟩\n\nMedium \d+:\d\d\n[^\n]+\n\nHard 15:00\n🟩🟩🟩🟩\n\nhttp.*#daily=\d{4}-\d\d-\d\d\.mini$/u); await act('quit').tap();
@@ -125,18 +134,18 @@ const groups = {
       await act('seeStuck').tap(); assert.match(await page.locator('#film-say').textContent(), /stuck here for 1:/); await act('leave').tap(); await card.waitFor(); await card.locator('button').last().tap(); await page.locator('#board').waitFor(); assert.equal(await card.count(), 0);
     });
   },
-  boss: async ({ page, act, game, swipe, finish, visit, shot, step }) => {
+  boss: async ({ page, open, act, game, swipe, finish, visit, shot, step }) => {
     let g;
     await step('the weekly boss opens from the home page and loses health', async () => {
-      await shot('boss-home'); await act('boss').tap(); await page.locator('#board').waitFor({ timeout: 30000 }); g = await game(); assert.equal(g.kind, 'boss'); assert.equal(new Date(`${g.date}T12:00`).getDay(), 0); assert.equal(g.level, 'nightmare'); await page.waitForTimeout(2600); const health = () => page.locator('#race').getAttribute('aria-label');
+      assert.equal(await act('boss').count(), 0, 'not for someone brand new'); await finish(await open('mini', 'easy')); await page.locator('.result').waitFor({ timeout: 20000 }); await act('quit').tap(); await page.locator('#tabs [data-v=home]').tap(); await shot('boss-home'); await act('boss').tap(); await page.locator('#board').waitFor({ timeout: 30000 }); g = await game(); assert.equal(g.kind, 'boss'); assert.equal(new Date(`${g.date}T12:00`).getDay(), 0); assert.equal(g.level, 'nightmare'); await page.waitForTimeout(2600); const health = () => page.locator('#race').getAttribute('aria-label');
       assert.equal(await health(), '100% health left'); for (const w of g.p.words.slice(0, 5)) await swipe(w.at); assert.equal(await health(), `${100 - Math.round(500 / g.p.words.length)}% health left`); await shot('boss-game');
-      await act('leave').tap(); assert.match(await act('boss').textContent(), /health left/); await act('boss').tap(); assert.equal((await game()).id, g.id);
+      await act('leave').tap(); assert.equal(await act('boss').count(), 0, 'Continue is already the boss'); await shot('home-continue'); await page.locator('#tabs [data-v=daily]').tap(); assert.match(await act('boss').textContent(), /health left/); await act('boss').tap(); assert.equal((await game()).id, g.id);
     });
     await step('beating it has its own ending, badge and share', async () => {
       await finish(await game()); await page.locator('.foe').waitFor({ timeout: 20000 }); await page.waitForTimeout(1500); await shot('boss-fight'); await page.locator('.result').waitFor({ timeout: 20000 }); assert.equal(await page.locator('.foe, .shot').count(), 0); await page.waitForTimeout(900); await shot('boss-result');
       assert.match(await page.locator('.result').textContent(), /beaten.*Ghost confetti unlocked.*Giant slayer/s); await act('shareResult').tap(); const t = await page.evaluate(() => window.shared.text); assert.match(t, /^Search for Words Weekly Boss, .+\n.+ beaten in \d+:\d\d\n[^\n]+\n\n([^\n]+\n)+\nhttp.*#boss=\d{4}-\d\d-\d\d$/u); assert.ok(!g.p.words.some((w) => t.includes(w.w)), 'no spoilers');
-      await act('quit').tap(); assert.match(await act('boss').textContent(), /Beaten in/); await act('boss').tap(); await page.locator('.result').waitFor(); await act('shareBoss').tap(); assert.equal(await page.evaluate(() => window.shared.text), t);
-      await visit('#boss'); await page.locator('.result').waitFor(); await act('bossAgain').tap(); await page.locator('#board').waitFor({ timeout: 30000 }); assert.equal((await game()).p.grid, g.p.grid); await act('leave').tap(); assert.match(await act('boss').textContent(), /Beaten in/);
+      await act('quit').tap(); await page.locator('#tabs [data-v=home]').tap(); assert.equal(await act('boss').count(), 0); await page.locator('#tabs [data-v=daily]').tap(); assert.match(await act('boss').textContent(), /Beaten in/); await act('boss').tap(); await page.locator('.result').waitFor(); await act('shareBoss').tap(); assert.equal(await page.evaluate(() => window.shared.text), t);
+      await visit('#boss'); await page.locator('.result').waitFor(); await act('bossAgain').tap(); await page.locator('#board').waitFor({ timeout: 30000 }); assert.equal((await game()).p.grid, g.p.grid); await act('leave').tap(); await page.locator('#tabs [data-v=daily]').tap(); assert.match(await act('boss').textContent(), /Beaten in/);
     });
     await step('an old boss link opens that week’s boss, and made-up ones don’t', async () => {
       await page.clock.setFixedTime(new Date(2027, 1, 3, 12)); await visit(`#boss=${g.date}`); await page.locator('.result').waitFor(); await act('closeSheet').tap(); await visit('#boss=2027-01-10'); await page.locator('#board').waitFor({ timeout: 30000 }); assert.equal((await game()).date, '2027-01-10'); await act('leave').tap();
@@ -145,11 +154,11 @@ const groups = {
   },
   twoways: async ({ page, act, game, swipe, finish, toast, step }) => {
     await step('a Bendy word traced through another word’s letter can’t block the game', async () => {
-      await page.clock.setFixedTime(new Date(2026, 11, 29, 12)); await page.reload(); await act('boss').tap(); await page.locator('#board').waitFor({ timeout: 30000 }); await page.waitForTimeout(2600);
+      await page.clock.setFixedTime(new Date(2026, 11, 29, 12)); await page.reload(); await page.locator('#tabs [data-v=daily]').tap(); await act('boss').tap(); await page.locator('#board').waitFor({ timeout: 30000 }); await page.waitForTimeout(2600);
       const g = await game(), i = g.p.words.findIndex((w) => w.w === 'SOCKS'), wrong = [40, 41, 30, 31, 32]; assert.equal(wrong.map((c) => g.p.grid[c]).join(''), 'SOCKS'); assert.notDeepEqual(g.p.words[i].at, wrong);
       await swipe(wrong); await toast('SOCKS fits two ways'); assert.deepEqual((await game()).found[i], g.p.words[i].at);
       // A game saved by an older version, already stuck.
-      await act('leave').tap(); await page.evaluate(([i, wrong]) => { const a = JSON.parse(localStorage['words:games']); a[0].found[i] = wrong; localStorage['words:games'] = JSON.stringify(a); }, [i, wrong]); await page.reload(); await act('boss').tap(); await page.locator('#board').waitFor();
+      await act('leave').tap(); await page.evaluate(([i, wrong]) => { const a = JSON.parse(localStorage['words:games']); a[0].found[i] = wrong; localStorage['words:games'] = JSON.stringify(a); }, [i, wrong]); await page.reload(); await page.locator('#tabs [data-v=daily]').tap(); await act('boss').tap(); await page.locator('#board').waitFor();
       await finish(await game()); await page.locator('.result').waitFor({ timeout: 20000 }); assert.match(await page.locator('.result').textContent(), /beaten/);
     });
   },
@@ -176,7 +185,7 @@ const groups = {
     });
     await step('scores add up, both ways, and never twice', async () => {
       // One finished and one half done in the browser, and one finished in the app.
-      await page.locator('[data-act=type][data-v=clues]').tap(); await finish(await open('clues', 'beginner')); await page.locator('.result').waitFor({ timeout: 20000 }); await act('quit').tap(); await page.locator('#tabs [data-v=home]').tap(); const half = await open('classic', 'beginner'); await page.waitForTimeout(2600); await swipe(half.p.words[0].at); await act('leave').tap();
+      await finish(await open('clues', 'beginner')); await page.locator('.result').waitFor({ timeout: 20000 }); await act('quit').tap(); await page.locator('#tabs [data-v=home]').tap(); const half = await open('classic', 'beginner'); await page.waitForTimeout(2600); await swipe(half.p.words[0].at); await act('leave').tap();
       await on('resume').tap(); await app.locator('#board').waitFor(); await app.waitForTimeout(600); const mine = (await kept(app, 'games'))[0]; for (const w of mine.p.words) await swipeApp(w.at); await app.locator('.result').waitFor({ timeout: 20000 }); await on('quit').tap(); await app.locator('#tabs [data-v=home]').tap();
       await act('settings').tap(); await act('copyScores').tap(); await says(page, 'Scores copied'); await act('copyScores').scrollIntoViewIfNeeded(); await shot('handoff-settings'); await act('closeSheet').tap();
       await on('settings').tap(); await on('pasteScores').tap(); await says(app, 'Added 1 result and'); await snap('handoff-added');
@@ -233,7 +242,7 @@ const groups = {
   },
   own: async ({ page, act, game, step, visit, finish, toast }) => {
     let sent;
-    await step('made from your own words, then sent', async () => { await act('own').tap(); await page.fill('#own-title', '<b>Fun</b>'); await page.fill('#own-words', 'Café, ice cream\nparty; at\nballoon'); await act('ownSend').tap(); await page.waitForFunction(() => window.shared); sent = (await page.evaluate(() => window.shared)).url; });
+    await step('made from your own words, then sent', async () => { await act('play').tap(); await act('own').tap(); await page.fill('#own-title', '<b>Fun</b>'); await page.fill('#own-words', 'Café, ice cream\nparty; at\nballoon'); await act('ownSend').tap(); await page.waitForFunction(() => window.shared); sent = (await page.evaluate(() => window.shared)).url; });
     await step('the link opens the same puzzle, with the title as plain text', async () => { await visit(`#${sent.split('#')[1]}`); await page.locator('#board').waitFor(); const g = await game(); assert.deepEqual(g.p.words.map((w) => w.w), ['BALLOON', 'CAFE', 'ICECREAM', 'PARTY']); assert.equal(await page.locator('.title strong').innerText(), '<b>Fun</b>'); await finish(g); await page.locator('.result').waitFor(); await act('shareResult').tap(); assert.match((await page.evaluate(() => window.shared)).text, /Can you beat that/); });
     await step('a friend’s time to beat', async () => { const p = generate({ type: 'classic', level: 'easy', seed: 'abc', theme: 'pets' }) || generate({ type: 'classic', level: 'easy', seed: 'abc', theme: (await import('../js/words.js')).THEMES[0].id }); await visit(link(p, '&c=95.2')); await page.locator('#sheet', { hasText: 'Can you beat 1:35' }).waitFor(); await page.locator('#yes').tap(); const g = await game(); assert.equal(g.p.grid, p.grid); await finish(g); await page.locator('.result', { hasText: 'You beat 1:35' }).waitFor(); });
     await step('broken links are turned away', async () => { for (const h of ['#own=zzz', own(['x', 5, 5, 'ABC', 'AB', 'easy']), own(['x', 4, 4, '<img src=x>12345', 'AB', 'easy']), '#p=classic.easy', '#p=nope.easy.a.b.1', '#p=classic.easy.a.nope.1']) { await visit(h); await toast('link'); assert.equal(await page.locator('#board').count(), 0); } });
@@ -242,10 +251,10 @@ const groups = {
     const p = generate({ type: 'classic', level: 'medium', seed: 'scan', theme: (await import('../js/words.js')).THEMES[3].id });
     const photo = async (turn) => { const other = await page.context().newPage(); await other.setViewportSize({ width: 900, height: 900 }); await other.setContent(`<body style="margin:0;background:#a98"><div style="position:absolute;inset:60px;background:#f6f3ea;transform:rotate(${turn}deg) scale(.9);display:grid;grid-template-columns:repeat(${p.cols},1fr);padding:30px;font:600 38px Arial,sans-serif;color:#222">${[...p.grid].map((c) => `<span style="display:grid;place-items:center">${c}</span>`).join('')}</div>`); const buffer = await other.screenshot({ type: 'jpeg', quality: 80 }); await other.close(); return { name: 'page.jpg', mimeType: 'image/jpeg', buffer }; };
     const scan = async (file) => { const [f] = await Promise.all([page.waitForEvent('filechooser'), act('scan').tap()]); await f.setFiles(file); };
-    await step('a blank photo says so', async () => { await scan(blank); await page.locator('#sheet h2', { hasText: 'Couldn’t read' }).waitFor(); await page.mouse.click(195, 12); await page.locator('#sheet-wrap').waitFor({ state: 'hidden' }); });
-    await step('a photo is read, straight or sideways', async () => { for (const t of [4, 90]) { await scan(await photo(t)); await page.locator('.create #board').waitFor(); assert.equal((await page.locator('.cell b').allTextContents()).join(''), p.grid); await toast(`${p.rows} rows of ${p.cols}`); await page.locator('#app [data-v=home]').tap(); } });
+    await step('a blank photo says so', async () => { await act('play').tap(); await scan(blank); await page.locator('#sheet h2', { hasText: 'Couldn’t read' }).waitFor(); await page.mouse.click(195, 12); await page.locator('#sheet-wrap').waitFor({ state: 'hidden' }); });
+    await step('a photo is read, straight or sideways', async () => { for (const t of [4, 90]) { await scan(await photo(t)); await page.locator('.create #board').waitFor(); assert.equal((await page.locator('.cell b').allTextContents()).join(''), p.grid); await toast(`${p.rows} rows of ${p.cols}`); await page.locator('#app [data-v=choose]').tap(); } });
     await step('then the words go in, and one that isn’t there is pointed out', async () => { await scan(await photo(-3)); await act('draftNext').tap(); await page.fill('#own-words', [...p.words.map((w) => w.w), 'ZZZZZ'].join('\n')); await act('ownPlay').tap(); await page.locator('#sheet', { hasText: 'ZZZZZ' }).waitFor(); await page.locator('#yes').tap(); assert.deepEqual((await game()).p.words.map((w) => w.at), p.words.map((w) => w.at)); await act('leave').tap(); });
-    await step('typing and pasting', async () => { await act('create').tap(); await page.keyboard.type('AB'); await page.keyboard.press('Backspace'); assert.equal(await page.locator('#sub').innerText(), '143 left to fill in'); await page.evaluate(() => navigator.clipboard.writeText('C A T S\nX O Y Z\nQ W W W\nP L M K\n\nCATS, COW')); await act('draftPaste').tap(); await page.waitForFunction(() => document.querySelectorAll('.cell').length === 16); assert.equal((await page.locator('.cell b').allTextContents()).join(''), 'CATSXOYZQWWWPLMK'); await act('draftNext').tap(); await act('ownPlay').tap(); await toast('All 2'); });
+    await step('typing and pasting', async () => { await act('play').tap(); await act('create').tap(); await page.keyboard.type('AB'); await page.keyboard.press('Backspace'); assert.equal(await page.locator('#sub').innerText(), '143 left to fill in'); await page.evaluate(() => navigator.clipboard.writeText('C A T S\nX O Y Z\nQ W W W\nP L M K\n\nCATS, COW')); await act('draftPaste').tap(); await page.waitForFunction(() => document.querySelectorAll('.cell').length === 16); assert.equal((await page.locator('.cell b').allTextContents()).join(''), 'CATSXOYZQWWWPLMK'); await act('draftNext').tap(); await act('ownPlay').tap(); await toast('All 2'); });
   },
   settings: async ({ page, act, saved, open, swipe, step, toast }) => {
     await step('every setting can be changed, and it sticks', async () => { await act('settings').tap(); const n = await page.locator('#sheet [data-act=toggle]').count(); for (let i = 0; i < n; i++) await page.locator('#sheet [data-act=toggle]').nth(i).tap(); for (const [k, v] of [['theme', 'black'], ['pen', 'ring'], ['got', 'hide'], ['order', 'long'], ['limit', '3'], ['lower', 'true'], ['letters', 'large']]) await page.locator(`#sheet [data-act=pick][data-k=${k}][data-v="${v}"]`).tap(); const s = await saved('settings'); assert.equal(s.limit, 3); assert.equal(s.lower, true); assert.equal(s.near, false); await act('closeSheet').tap(); });

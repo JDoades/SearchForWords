@@ -30,13 +30,13 @@ try {
   assert.ok(Math.abs(await page.evaluate(() => scrollY) - 600) < 5);
   console.log('ok   and stays on the same page');
 
-  await page.locator('#tabs [data-v=home]').tap(); await page.locator('[data-act=newGame][data-d=easy]').tap(); await page.locator('#board').waitFor();
+  await page.locator('#tabs [data-v=home]').tap(); await page.locator('[data-act=play]').tap(); await page.locator('[data-act=type][data-v=classic]').tap(); await page.locator('[data-act=newGame][data-d=easy]').tap(); await page.locator('#board').waitFor();
   const g = await page.evaluate(() => JSON.parse(localStorage['words:games'])[0]), { at } = g.p.words[0];
   release = 4; await look();
   await page.waitForTimeout(2500);
   assert.equal(await loads(), 3); assert.ok(await page.locator('#board').isVisible());
   for (const i of [at[0], at.at(-1)]) await page.locator(`.cell[data-i="${i}"]`).tap();
-  await page.locator('[data-act=leave]').tap(); await page.locator('[data-act=daily]').tap(); await page.waitForTimeout(2500);
+  await page.locator('[data-act=leave]').tap(); await page.locator('[data-act=settings]').tap(); await page.waitForTimeout(2500);
   assert.equal(await loads(), 3);
   await page.locator('[data-act=closeSheet]').tap(); await running(4);
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage['words:games'])[0].found[0]), at);

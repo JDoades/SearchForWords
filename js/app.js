@@ -1232,6 +1232,8 @@ function resultText({ title, name, level, type, t, m, h, p, marks: how, streak =
 }
 const dayTitle = (k) => `${NAME} Daily, ${shortDay(k)}`;
 const dailyLink = (k, type, level) => `${baseURL()}#daily=${k}.${level}${type === 'classic' ? '' : `.${type}`}`;
+/** A whole day's puzzles, opened at one type if they're all of it. */
+const dayLink = (k, type) => `${baseURL()}#daily=${k}${type ? `.${type}` : ''}`;
 function shareDaily(k, type, level) {
   const r = solvedOn(k, type, level);
   if (r) share(resultText({ title: dayTitle(k), level, type, t: r.t, m: r.m, h: r.h, p: r.p, marks: r.marks, streak: r.on ? streaks().now : 0 }, dailyLink(k, type, level)));
@@ -1239,14 +1241,14 @@ function shareDaily(k, type, level) {
 /** Three results in one message. Each has its own number of words, so their grids go one under another. */
 function shareHat(k, type) {
   const st = streaks().now;
-  share([`${NAME} Hat-trick 🎩 ${shortDay(k)}`, ...(type === 'classic' ? [] : [typeName(type)]), ...(st > 1 && k === dayKey() ? [`🔥 ${st}`] : []), ...rewards.HAT.flatMap((d) => { const r = solvedOn(k, type, d); return ['', `${levelById(d).name} ${fmt(r.t)}`, emojiGrid(r.marks)]; }), '', `${baseURL()}#daily`].join('\n'));
+  share([`${NAME} Hat-trick 🎩 ${shortDay(k)}`, ...(type === 'classic' ? [] : [typeName(type)]), ...(st > 1 && k === dayKey() ? [`🔥 ${st}`] : []), ...rewards.HAT.flatMap((d) => { const r = solvedOn(k, type, d); return ['', `${levelById(d).name} ${fmt(r.t)}`, emojiGrid(r.marks)]; }), '', dayLink(k, type)].join('\n'));
 }
 /** One result shares in full. Several share as a list. */
 function shareDay(k) {
   const all = TYPES.flatMap((v) => levelsFor(v.id).map((l) => ({ v, l, r: solvedOn(k, v.id, l.id) }))).filter((x) => x.r);
   if (all.length < 2) return all[0] && shareDaily(k, all[0].v.id, all[0].l.id);
   const st = all.some((x) => x.r.on) ? streaks().now : 0;
-  share([dayTitle(k), ...all.map(({ v, l, r }) => `${grade(l.id, v.id)} ${fmt(r.t)} ${[r.m ? `❌ ${r.m}` : '', r.h ? `💡 ${r.h}` : '', r.p ? '🟦' : ''].filter(Boolean).join(' ') || '✨'}`), ...(st > 1 ? [`🔥 ${st}`] : []), `${baseURL()}#daily`].join('\n'));
+  share([dayTitle(k), ...all.map(({ v, l, r }) => `${grade(l.id, v.id)} ${fmt(r.t)} ${[r.m ? `❌ ${r.m}` : '', r.h ? `💡 ${r.h}` : '', r.p ? '🟦' : ''].filter(Boolean).join(' ') || '✨'}`), ...(st > 1 ? [`🔥 ${st}`] : []), dayLink(k, all.every((x) => x.v === all[0].v) ? all[0].v.id : '')].join('\n'));
 }
 const pack = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unpack = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
@@ -1297,7 +1299,13 @@ function readHash() {
   const q = new URLSearchParams(h);
   if (q.has('daily')) {
     const [k, level, type = 'classic'] = q.get('daily').split('.');
-    if (!/^\d{4}-\d\d-\d\d$/.test(k) || dayKey(fromKey(k)) !== k || !typeById(type) || !levelsFor(type).some((l) => l.id === level)) return go('daily');
+    const real = /^\d{4}-\d\d-\d\d$/.test(k) && dayKey(fromKey(k)) === k;
+    if (real && k <= dayKey() && (!level || typeById(level))) {
+      day = k; month = new Date(fromKey(k).getFullYear(), fromKey(k).getMonth(), 1);
+      if (level) { prefs.type = level; savePrefs(); }
+      return go('daily');
+    }
+    if (!real || !typeById(type) || !levelsFor(type).some((l) => l.id === level)) return go('daily');
     if (k > dayKey()) { go('daily'); return toast('That day hasn’t started here yet.'); }
     return playDaily(k, type, level);
   }

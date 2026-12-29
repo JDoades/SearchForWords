@@ -92,7 +92,7 @@ const groups = {
       await finish(await game()); await page.locator('.result', { hasText: 'That’s how' }).waitFor({ timeout: 20000 }); await page.waitForTimeout(400); await act('again').tap(); await page.waitForFunction((v) => { const [g] = JSON.parse(localStorage['words:games']); return g?.type === v && g.kind !== 'tour'; }, v); await act('leave').tap();
     });
   },
-  rewards: async ({ page, act, open, finish, saved, step, shot }) => {
+  rewards: async ({ page, act, open, finish, saved, visit, step, shot }) => {
     const store = (k, v) => page.evaluate(([k, v]) => { localStorage[`words:${k}`] = JSON.stringify(v); }, [k, v]), back = (n) => page.evaluate((n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, n);
     const done = { t: 100, on: true, m: 0, h: 0, p: 0, marks: [0, 0, 0, 0] }, shared = () => page.evaluate(() => window.shared.text);
     await step('a missed day uses a streak saver, and shows on the calendar', async () => {
@@ -104,7 +104,8 @@ const groups = {
       await act('daily').tap(); assert.match(await page.locator('#sheet').textContent(), /2 of 3 so far/); await act('closeSheet').tap();
       await finish(await open('mini', 'medium')); await page.locator('.result').waitFor({ timeout: 20000 }); await page.waitForTimeout(900); await shot('rewards-hat');
       assert.match(await page.locator('.result').textContent(), /Hat-trick!.*Star confetti unlocked/s); await act('shareHat').tap(); const text = await shared();
-      assert.match(text, /^Search for Words Hat-trick 🎩 .+\nMini\n🔥 11\n\nEasy 1:40\n🟩🟩🟩🟩\n\nMedium \d+:\d\d\n[^\n]+\n\nHard 15:00\n🟩🟩🟩🟩\n\nhttp.*#daily$/u); await act('quit').tap();
+      assert.match(text, /^Search for Words Hat-trick 🎩 .+\nMini\n🔥 11\n\nEasy 1:40\n🟩🟩🟩🟩\n\nMedium \d+:\d\d\n[^\n]+\n\nHard 15:00\n🟩🟩🟩🟩\n\nhttp.*#daily=\d{4}-\d\d-\d\d\.mini$/u); await act('quit').tap();
+      const on = () => page.locator('[data-act=type][aria-pressed=true]').getAttribute('data-v'); await visit('#daily=2026-11-20.bendy'); assert.equal(await on(), 'bendy'); assert.equal(await page.locator('.cal [aria-pressed=true]').getAttribute('data-k'), '2026-11-20'); await visit(`#${text.split('#')[1]}`); assert.equal(await on(), 'mini'); await visit('#daily=2026-11-20'); assert.equal(await on(), 'mini'); await visit('#daily=2999-01-01.bendy'); assert.equal(await on(), 'mini');
     });
     await step('trophies and unlocks are on the Stats page', async () => {
       const all = await saved('daily'); for (let d = 1; d <= 31; d++) all[`2025-01-${String(d).padStart(2, '0')}`] = { 'classic:easy': done }; for (let d = 1; d <= 21; d++) all[`2025-03-${String(d).padStart(2, '0')}`] = { 'classic:easy': done }; await store('daily', all); await page.reload();

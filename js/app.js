@@ -161,7 +161,21 @@ function confirmSheet(title, body, yes, fn, danger = true) {
 // One spare history entry makes the phone's back gesture step back inside the
 // app rather than closing it.
 function guard() { try { if (!history.state?.in) history.pushState({ in: 1 }, ''); } catch {} }
+// Swiping in from the edge of an iPhone means "back", and the first and last
+// columns are right there. So a touch that starts beside the board belongs to
+// the board. If the phone takes the swipe anyway, that "back" is ignored.
+const EDGE = 44;
+let taken = -Infinity;
+addEventListener('touchstart', (e) => {
+  const t = e.touches[0];
+  if (!t || sheetOpen() || !e.cancelable || e.target.closest('button, a, input, textarea, #cover')) return;
+  if (t.clientX > EDGE && t.clientX < innerWidth - EDGE) return;
+  const beside = (el) => { const r = el?.getBoundingClientRect(); return r && t.clientY >= r.top && t.clientY <= r.bottom; };
+  if (beside($('.board-wrap')) || beside($('.track'))) e.preventDefault();
+}, { passive: false });
+addEventListener('pointercancel', (e) => { if (e.target.closest?.('.board, .track')) taken = performance.now(); }, true);
 addEventListener('popstate', () => {
+  if (performance.now() - taken < 2500 && !sheetOpen()) { taken = -Infinity; return guard(); }
   if (sheetOpen()) closeSheet();
   else if (hint && view !== 'watch') { hint = null; paint(); }
   else if (film?.won) backToResult();

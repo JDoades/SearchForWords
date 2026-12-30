@@ -25,7 +25,7 @@ async function run(group, fn) {
   await fn({ choose, page, ctx, shot, act, at, game, saved, swipe, open, finish, toast, visit, step });
   assert.deepEqual(errors, [], group); await ctx.close();
 }
-const link = (p, extra = '') => `#p=${[p.type, p.level, p.seed, p.theme, 1].join('.')}${extra}`;
+const link = (p, extra = '') => `#p=${[p.type, p.level, p.seed, p.theme, p.gen || 1].join('.')}${extra}`;
 const own = (a) => `#own=${Buffer.from(JSON.stringify(a)).toString('base64url')}`;
 
 const groups = {
@@ -221,7 +221,7 @@ const groups = {
     });
     await step('results in Stats link to their own puzzle, even with no replay left', async () => {
       await page.evaluate(() => localStorage.clear()); await page.reload(); await open('mini', 'easy'); await act('leave').tap(); const g = await open('mini', 'easy'); assert.equal(g.kind, 'normal'); await finish(g); await over(); await act('quit').tap(); await put('replays', []); await page.reload(); await page.locator('#tabs [data-v=stats]').tap();
-      const to = await link(() => act('shareRecord').tap()); assert.match(to, /#p=mini\.easy\..+&c=\d+\.0$/); await friend(to); await page.locator('#yes').tap(); assert.equal((await game()).p.grid, g.p.grid); await act('leave').tap();
+      const to = await link(() => act('shareRecord').tap()); assert.match(to, /#p=mini\.easy\..+\.2&c=\d+\.0$/); await friend(to); await page.locator('#yes').tap(); assert.equal((await game()).p.grid, g.p.grid); await act('leave').tap();
     });
     await step('older day links still open that day', async () => { await visit('#daily=2026-12-10.mini'); await page.locator('.boxes').waitFor(); assert.equal(await page.locator('.cal [aria-pressed=true]').getAttribute('data-k'), '2026-12-10'); assert.equal(await page.locator('[data-act=type][aria-pressed=true]').getAttribute('data-v'), 'mini'); });
   },
@@ -265,8 +265,8 @@ const groups = {
     let sent;
     await step('made from your own words, then sent', async () => { await act('play').tap(); await act('own').tap(); await page.fill('#own-title', '<b>Fun</b>'); await page.fill('#own-words', 'Café, ice cream\nparty; at\nballoon'); await act('ownSend').tap(); await page.waitForFunction(() => window.shared); sent = (await page.evaluate(() => window.shared)).url; });
     await step('the link opens the same puzzle, with the title as plain text', async () => { await visit(`#${sent.split('#')[1]}`); await page.locator('#board').waitFor(); const g = await game(); assert.deepEqual(g.p.words.map((w) => w.w), ['BALLOON', 'CAFE', 'ICECREAM', 'PARTY']); assert.equal(await page.locator('.title strong').innerText(), '<b>Fun</b>'); await finish(g); await page.locator('.result').waitFor(); await act('shareResult').tap(); assert.match((await page.evaluate(() => window.shared)).text, /Can you beat that/); });
-    await step('a friend’s time to beat', async () => { const p = generate({ type: 'classic', level: 'easy', seed: 'abc', theme: 'pets' }) || generate({ type: 'classic', level: 'easy', seed: 'abc', theme: (await import('../js/words.js')).THEMES[0].id }); await visit(link(p, '&c=95.2')); await page.locator('#sheet', { hasText: 'Can you beat 1:35' }).waitFor(); await page.locator('#yes').tap(); const g = await game(); assert.equal(g.p.grid, p.grid); await finish(g); await page.locator('.result', { hasText: 'You beat 1:35' }).waitFor(); });
-    await step('broken links are turned away', async () => { for (const h of ['#own=zzz', own(['x', 5, 5, 'ABC', 'AB', 'easy']), own(['x', 4, 4, '<img src=x>12345', 'AB', 'easy']), '#p=classic.easy', '#p=nope.easy.a.b.1', '#p=classic.easy.a.nope.1']) { await visit(h); await toast('link'); assert.equal(await page.locator('#board').count(), 0); } });
+    await step('a friend’s time to beat', async () => { const p = generate({ type: 'classic', level: 'easy', seed: 'abc', theme: 'pets', gen: 1 }); await visit(link(p, '&c=95.2')); await page.locator('#sheet', { hasText: 'Can you beat 1:35' }).waitFor(); await page.locator('#yes').tap(); const g = await game(); assert.equal(g.p.grid, p.grid); await finish(g); await page.locator('.result', { hasText: 'You beat 1:35' }).waitFor(); });
+    await step('broken links are turned away', async () => { for (const h of ['#own=zzz', own(['x', 5, 5, 'ABC', 'AB', 'easy']), own(['x', 4, 4, '<img src=x>12345', 'AB', 'easy']), '#p=classic.easy', '#p=nope.easy.a.b.1', '#p=classic.easy.a.pets.3', '#p=classic.easy.a.pets.0', '#p=classic.easy.a.nope.1']) { await visit(h); await toast('link'); assert.equal(await page.locator('#board').count(), 0); } });
   },
   paper: async ({ page, act, game, step, toast }) => {
     const p = generate({ type: 'classic', level: 'medium', seed: 'scan', theme: (await import('../js/words.js')).THEMES[3].id });

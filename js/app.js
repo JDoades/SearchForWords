@@ -1276,7 +1276,7 @@ function puzzleLink(x, extra = '') {
   if (x.kind === 'boss') return `${baseURL()}#boss=${x.date}`;
   return `${baseURL()}#${madeFrom(x.p)}${extra}`;
 }
-const madeFrom = (p) => (p.theme ? `p=${[p.type, p.level, p.seed, p.theme, GEN].join('.')}` : `own=${pack(JSON.stringify([p.title, p.rows, p.cols, p.grid, p.words.map((w) => w.w).join(' '), p.level]))}`);
+const madeFrom = (p) => (p.theme ? `p=${[p.type, p.level, p.seed, p.theme, p.gen || 1].join('.')}` : `own=${pack(JSON.stringify([p.title, p.rows, p.cols, p.grid, p.words.map((w) => w.w).join(' '), p.level]))}`);
 function shareResult() {
   if (g.kind === 'daily') return shareDaily(g.date, g.type, g.level);
   if (g.kind === 'boss') return shareBoss(g.date);
@@ -1397,8 +1397,8 @@ function openLink(h) {
   const [type, level, seed, theme, gen] = q.get('p').split('.');
   if (!typeById(type) || !levelsFor(type).some((l) => l.id === level) || !/^[\w-]{1,40}$/.test(seed || '')) return toast('That puzzle link is incomplete.');
   // Either end can be a version behind, and then it might not be the same puzzle.
-  if (+gen !== GEN || !themesFor(type).some((x) => x.id === theme)) return toast(+gen < GEN ? 'That link is from an older version, and that puzzle has gone.' : 'That link needs a newer version. Close this and open it again to update.', null, 6000);
-  make({ type, level, seed, theme }, start);
+  if (!(+gen >= 1 && +gen <= GEN) || !themesFor(type).some((x) => x.id === theme)) return toast(+gen <= GEN ? 'That link is from an older version, and that puzzle has gone.' : 'That link needs a newer version. Close this and open it again to update.', null, 6000);
+  make({ type, level, seed, theme, gen: +gen }, start);
 }
 addEventListener('hashchange', readHash);
 

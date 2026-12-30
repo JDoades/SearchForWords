@@ -4,14 +4,20 @@
 import { THEMES, ALL_WORDS } from './words.js';
 import { CLUES, PICTURES, JOKES, SAYINGS } from './extras.js';
 
-/** Raise this if the same seed starts giving a different puzzle. Old links then say so. */
-export const GEN = 1;
+/**
+ * Raise this if the same seed starts giving a different puzzle, and keep the
+ * old way for old links. 1 left each word's direction to chance. 2 mixes the
+ * directions up and crosses words over.
+ */
+export const GEN = 2;
+/** Dailies and bosses before this day stay just as people played them. */
+const MIXED_FROM = '2026-12-31';
 
 export const LEVELS = [
   { id: 'beginner', name: 'Beginner', blurb: 'Across and down.' },
   { id: 'easy', name: 'Easy', blurb: 'Diagonals join in.' },
-  { id: 'medium', name: 'Medium', blurb: 'Diagonals go up as well.' },
-  { id: 'hard', name: 'Hard', blurb: 'Some run backwards.' },
+  { id: 'medium', name: 'Medium', blurb: 'Some run backwards.' },
+  { id: 'hard', name: 'Hard', blurb: 'Some run upwards too.' },
   { id: 'expert', name: 'Expert', blurb: 'Any direction at all.' },
   { id: 'evil', name: 'Evil', blurb: 'The spare letters blend in.' },
   { id: 'nightmare', name: 'Nightmare', blurb: 'Full of near misses.' },
@@ -34,10 +40,10 @@ export const typeById = (id) => TYPES.find((t) => t.id === id);
 /** Right, down, down-right, up-right, then the same four backwards. */
 export const DIRS = [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]];
 export const HEADING = ['left to right', 'downwards', 'down to the right', 'up to the right', 'right to left', 'upwards', 'up to the left', 'down to the left'];
-const FLAT = [0, 1], SLANT = [0, 1, 2], RISING = [0, 1, 2, 3], TURNED = [0, 1, 2, 3, 4, 5], ANY = [0, 1, 2, 3, 4, 5, 6, 7], AWKWARD = [0, 1, 2, 3, 4, 5, 6, 7, 3, 4, 5, 6, 6, 7, 7];
+const FLAT = [0, 1], SLANT = [0, 1, 2], RISING = [0, 1, 2, 3], MIXED = [0, 1, 2, 3, 4], TURNED = [0, 1, 2, 3, 4, 5], ANY = [0, 1, 2, 3, 4, 5, 6, 7], AWKWARD = [0, 1, 2, 3, 4, 5, 6, 7, 3, 4, 5, 6, 6, 7, 7];
 
 // For each type and level: the side of the grid, how many words, and their lengths.
-const DIRECTIONS = [FLAT, SLANT, RISING, TURNED, ANY, ANY, AWKWARD];
+const DIRECTIONS = [FLAT, RISING, MIXED, TURNED, ANY, ANY, AWKWARD], FIRST_DIRECTIONS = [FLAT, SLANT, RISING, TURNED, ANY, ANY, AWKWARD];
 const FILLS = ['plain', 'plain', 'plain', 'plain', 'plain', 'blend', 'decoy'];
 const plans = (sides, counts, lens, more = {}) => Object.fromEntries(LEVELS.map((l, k) => [l.id, sides[k] && { side: sides[k], count: counts[k], len: lens[k], dirs: DIRECTIONS[k], fill: FILLS[k], lap: k > 1, ...Object.fromEntries(Object.entries(more).map(([n, v]) => [n, v[k]])) }]).filter(([, p]) => p));
 export const PLANS = {
@@ -182,6 +188,51 @@ function lay(rnd, rows, cols, words, dirs, { count = 99, lap = true, snug = fals
   return { grid, placed };
 }
 
+/** Whether two words cross, either through a letter or slipping between letters corner to corner. */
+export function crosses(a, b, cols) {
+  if (a.some((i) => b.includes(i))) return true;
+  for (let k = 1; k < a.length; k++) {
+    const x = Math.min(a[k - 1], a[k]), d = Math.abs(a[k] - a[k - 1]);
+    if (d !== cols + 1 && d !== cols - 1) continue;
+    const other = d === cols + 1 ? [x + 1, x + cols] : [x - 1, x + cols]; // the two corners in between
+    const at = b.indexOf(other[0]);
+    if (at >= 0 && (b[at - 1] === other[1] || b[at + 1] === other[1])) return true;
+  }
+  return false;
+}
+/** Like `lay`, but it looks at every direction for each word, to share them out and get words crossing. */
+function weave(rnd, rows, cols, words, dirs, { count = 99, snug = false, until } = {}) {
+  const grid = new Array(rows * cols).fill(''), placed = [], used = new Array(8).fill(0), lines = new Array(4).fill(0);
+  const share = (k) => dirs.filter((d) => d === k).length / dirs.length, lineShare = [0, 1, 2, 3].map((k) => share(k) + share(k + 4));
+  for (const w of words) {
+    if (placed.length >= count) break;
+    const keen = rnd() < 0.65 ? 1.3 : 0.2, n = placed.length + 1; // some words want to cross, and some want their own space
+    let best = null;
+    for (const dir of new Set(dirs)) {
+      const line = dir % 4, tired = (used[dir] / share(dir) + 2 * lines[line] / lineShare[line]) / Math.max(3, n);
+      for (const s of spots(grid, rows, cols, w, dir)) {
+        const at = cellsAt(s.r, s.c, dir, w.length, cols);
+        if (s.shared > 1 && placed.some((p) => p.at.filter((i) => at.includes(i)).length > 1)) continue;
+        let score = rnd() - tired;
+        if (snug) score += at.reduce((a, i) => { const y = (i / cols) | 0, x = i % cols; return a + (!y || grid[i - cols] ? 1 : 0) + (y === rows - 1 || grid[i + cols] ? 1 : 0) + (!x || grid[i - 1] ? 1 : 0) + (x === cols - 1 || grid[i + 1] ? 1 : 0); }, 0) / w.length;
+        let over = 0, stripes = 0;
+        for (const p of placed) {
+          if (p.line !== line) { if (over < 2 && crosses(at, p.at, cols)) over++; } else if (!snug && at.filter((i) => p.beside.has(i)).length > 1) stripes++;
+        }
+        score += keen * (over ? 1 + (over - 1) * 0.3 : 0) - 0.9 * stripes;
+        if (!best || score > best.score) best = { score, at, dir, line };
+      }
+    }
+    if (!best) continue;
+    const { at, dir, line } = best, beside = new Set();
+    for (const i of at) for (const [dr, dc] of DIRS) { const r = ((i / cols) | 0) + dr, c = i % cols + dc; if (r >= 0 && c >= 0 && r < rows && c < cols) beside.add(r * cols + c); }
+    at.forEach((i, k) => (grid[i] = w[k]));
+    placed.push({ w, at, line, beside }); used[dir]++; lines[line]++;
+    if (until?.(grid, placed)) break;
+  }
+  return { grid, placed: placed.map(({ w, at }) => ({ w, at })) };
+}
+
 const COMMON = 'EEEEEEEAAAAAIIIIOOOOUUTTTTTNNNNRRRRSSSSLLLDDDGGMMPPBBCCHHFFWWYYKKVJXQZ';
 function fillIn(rnd, p, how) {
   const { rows, cols, words } = p, filler = new Set(), mine = words.map((w) => w.w).join('');
@@ -207,14 +258,20 @@ function fillIn(rnd, p, how) {
   return false;
 }
 
+/** Whether too many words run along the same kind of line. Worth another go. */
+function lopsided(placed, dirs, cols) {
+  const lines = [0, 0, 0, 0], kinds = new Set(dirs.map((d) => d % 4)).size;
+  for (const { at } of placed) lines[dirOf(at, cols) % 4]++;
+  return kinds > 1 && Math.max(...lines) / placed.length > (kinds > 2 ? 0.59 : 0.7);
+}
 /** Longest first, because they're the hardest to fit. */
 const bySize = (a, b) => b.length - a.length;
 
 function straight(rnd, plan, pool, base) {
   for (let go = 0; go < 60; go++) {
     const words = choose(rnd, pool, plan.len), first = words.slice(0, plan.count).sort(bySize), side = plan.side;
-    const { grid, placed } = lay(rnd, side, side, [...first, ...words.slice(plan.count)], plan.dirs, { count: plan.count, lap: plan.lap });
-    if (placed.length < plan.count) continue;
+    const { grid, placed } = (base.gen ? weave : lay)(rnd, side, side, [...first, ...words.slice(plan.count)], plan.dirs, { count: plan.count, lap: plan.lap });
+    if (placed.length < plan.count || (base.gen && go < 40 && lopsided(placed, plan.dirs, side))) continue;
     const p = { ...base, rows: side, cols: side, grid, words: placed };
     if (fillIn(rnd, p, plan.fill)) return p;
   }
@@ -230,9 +287,9 @@ function secret(rnd, plan, pool, base) {
     // Roughly the biggest first to use up space, with little ones kept back for the gaps.
     const min = Math.max(4, plan.count - 2 - (go >> 3)), size = Object.fromEntries(pool.map((w) => [w, w.length + rnd() * 5]));
     const words = choose(rnd, pool, plan.len).sort((a, b) => size[b] - size[a]);
-    const { grid, placed } = lay(rnd, side, side, words, plan.dirs, { snug: true, until: (x, all) => all.length >= min && lengths.has(free(x)) && (rnd() < 0.5 || free(x) < least + 6) });
+    const { grid, placed } = (base.gen ? weave : lay)(rnd, side, side, words, plan.dirs, { snug: true, until: (x, all) => all.length >= min && lengths.has(free(x)) && (rnd() < 0.5 || free(x) < least + 6) });
     const n = free(grid);
-    if (placed.length < min || !lengths.has(n)) continue;
+    if (placed.length < min || !lengths.has(n) || (base.gen && go < 300 && lopsided(placed, plan.dirs, side))) continue;
     const { ask, say } = pick(rnd, fits.filter((m) => m.n === n)), text = letters(say), left = [];
     grid.forEach((x, i) => { if (!x) { grid[i] = text[left.length]; left.push(i); } });
     const p = { ...base, rows: side, cols: side, grid, words: placed, ask, say, left };
@@ -297,11 +354,14 @@ const MAKERS = { secret, bendy };
 /** The words on show go in A to Z order, so that the list gives nothing away. */
 const finish = (p) => ({ ...p, grid: p.grid.join(''), words: p.words.sort((a, b) => (a.w < b.w ? -1 : 1)) });
 
-/** Makes the puzzle for a type, level, seed and theme. */
-export function generate({ type, level, seed, theme }) {
-  const plan = PLANS[type]?.[level], from = themesFor(type).find((t) => t.id === theme);
+/** Makes the puzzle for a type, level, seed and theme. `gen` is for links made by older versions. */
+export function generate({ type, level, seed, theme, gen = GEN }) {
+  const from = themesFor(type).find((t) => t.id === theme), [, day] = /^(?:daily|boss)-(\d{4}-\d\d-\d\d)/.exec(seed) || [];
+  let plan = PLANS[type]?.[level];
   if (!plan || !from) return null;
-  const p = (MAKERS[type] || straight)(random(`${type}-${level}-${theme}-${seed}`), plan, from.words, { type, level, seed, theme, title: from.title });
+  const old = day ? day < MIXED_FROM : gen === 1;
+  if (old && type !== 'mini') plan = { ...plan, dirs: FIRST_DIRECTIONS[LEVELS.findIndex((l) => l.id === level)] };
+  const p = (MAKERS[type] || straight)(random(`${type}-${level}-${theme}-${seed}`), plan, from.words, { type, level, seed, theme, title: from.title, ...(old ? {} : { gen: GEN }) });
   if (!p) return null;
   if (from.by) p.words.forEach((w) => (w.by = from.by[w.w]));
   if (type === 'mystery') p.show = plan.show;
@@ -325,7 +385,7 @@ export function fromWords({ title, words, level = 'medium', seed }) {
   if (list.length < 2) return null;
   const longest = Math.max(...list.map((w) => w.length)), total = list.reduce((n, w) => n + w.length, 0);
   for (let side = Math.max(6, longest, Math.ceil(Math.sqrt(total * 1.7))); side <= 20; side++) for (let go = 0; go < 12; go++) {
-    const { grid, placed } = lay(rnd, side, side, shuffle(rnd, list).sort(bySize), plan.dirs, { lap: true });
+    const { grid, placed } = weave(rnd, side, side, shuffle(rnd, list).sort(bySize), plan.dirs);
     if (placed.length < list.length) continue;
     const p = { type: 'classic', level, seed, theme: '', title, rows: side, cols: side, grid, words: placed };
     if (fillIn(rnd, p, plan.fill)) return finish(p);

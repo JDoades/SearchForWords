@@ -45,7 +45,7 @@ function puzzle(p) {
   if (typeof p.grid !== 'string' || !/^[A-Z.]+$/.test(p.grid) || p.grid.length !== p.rows * p.cols || !list(p.words).length || p.words.length > 60) return null;
   const theme = themeOf(p.type, p.theme), size = p.grid.length;
   if (!theme && (p.theme !== '' || p.type !== 'classic' || typeof p.title !== 'string')) return null;
-  const out = { type: p.type, level: p.level, ...(typeof p.seed === 'string' && /^[\w-]{1,40}$/.test(p.seed) ? { seed: p.seed } : {}), theme: theme ? theme.id : '', title: theme ? theme.title : p.title.slice(0, 40), rows: p.rows, cols: p.cols, grid: p.grid, words: [] };
+  const out = { type: p.type, level: p.level, ...(typeof p.seed === 'string' && /^[\w-]{1,40}$/.test(p.seed) ? { seed: p.seed } : {}), theme: theme ? theme.id : '', title: theme ? theme.title : p.title.slice(0, 40), rows: p.rows, cols: p.cols, grid: p.grid, words: [], ...(whole(p.gen, 99) && p.gen ? { gen: p.gen } : {}) };
   if (theme && !out.seed) return null;
   for (const x of p.words) {
     if (!x || typeof x.w !== 'string' || !/^[A-Z]{2,24}$/.test(x.w) || !spells(p.grid, x.at, x.w)) return null;

@@ -1,9 +1,10 @@
 // The version that's running, shown by tapping the name on the home page. Raise
 // `n` for every release and say what's new in it. `npm test` checks that you did.
 export const RELEASE = {
-  n: 8,
-  on: '2026-12-29',
+  n: 9,
+  on: '2026-12-30',
   news: [
+    'Better mixed grids. Words run in more directions, and more of them cross.',
     'Everything you share now links to the exact same games, hat-tricks and whole days included.',
     'A much simpler home page. Tap Play now, choose a game, then choose how hard.',
     'The weekly boss waits on the home page until you beat it, and it’s always on the Daily page.',

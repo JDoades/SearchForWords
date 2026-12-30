@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { TYPES, LEVELS, PLANS, SKILLS, DIRS, generate, levelsFor, themesFor, dailySpec, locate, traces, dirOf, match, wrong, fromWords, fromPaper, generatePractice, skillFor } from '../js/engine.js';
+import { TYPES, LEVELS, PLANS, SKILLS, DIRS, generate, levelsFor, themesFor, dailySpec, locate, traces, dirOf, match, wrong, fromWords, fromPaper, generatePractice, skillFor, crosses } from '../js/engine.js';
 import { LESSONS } from '../js/tour.js';
 import { explain, tell, patch, tactic, easiest, example } from '../js/explain.js';
 
@@ -46,10 +46,24 @@ for (const t of TYPES) test(`${t.name}: every theme and level makes a sound puzz
 });
 
 test('the same seed makes the same puzzle, and past dailies never change', () => {
-  const hash = createHash('sha256');
-  for (const day of ['2026-11-05', '2026-12-20']) for (const t of TYPES) for (const l of levelsFor(t.id)) hash.update(JSON.stringify(generate(dailySpec(day, t.id, l.id))));
-  const got = hash.digest('hex').slice(0, 16), want = readFileSync(new URL('dailies.txt', import.meta.url), 'utf8').trim();
-  assert.equal(got, want, 'Dailies have changed. Undo that, or raise GEN and accept that shared links and past dailies differ.');
+  // The first line is from before directions were mixed, and the second from after.
+  const want = readFileSync(new URL('dailies.txt', import.meta.url), 'utf8').trim().split('\n');
+  const got = [['2026-11-05', '2026-12-20'], ['2026-12-31', '2027-02-14']].map((days) => { const hash = createHash('sha256'); for (const day of days) for (const t of TYPES) for (const l of levelsFor(t.id)) hash.update(JSON.stringify(generate(dailySpec(day, t.id, l.id)))); return hash.digest('hex').slice(0, 16); });
+  assert.deepEqual(got, want, 'Dailies have changed. Undo that, or raise GEN and keep the old way for days that have gone.');
+});
+test('links from the first version still make the puzzle they were sent with', () => {
+  const spec = { type: 'classic', level: 'easy', seed: 'abc', theme: 'pets' }, hash = (p) => createHash('sha256').update(JSON.stringify(p)).digest('hex').slice(0, 16);
+  assert.equal(hash(generate({ ...spec, gen: 1 })), 'f613a911e210df70'); assert.equal(generate({ ...spec, gen: 1 }).gen, undefined); assert.equal(generate(spec).gen, 2);
+});
+test('directions are mixed, and words cross', () => {
+  for (const t of TYPES.filter((x) => x.id !== 'bendy')) for (const l of levelsFor(t.id)) {
+    const why = `${t.id} ${l.id}`, all = Array.from({ length: 24 }, (_, n) => generate({ type: t.id, level: l.id, seed: `mix${n}`, theme: themesFor(t.id)[n % themesFor(t.id).length].id })), ways = new Set(PLANS[t.id][l.id].dirs).size;
+    const mean = (f) => all.reduce((n, p) => n + f(p), 0) / all.length, runs = (p) => p.words.map((w) => dirOf(w.at, p.cols));
+    for (const p of all) { const lines = [0, 0, 0, 0]; runs(p).forEach((d) => lines[d % 4]++); if (ways > 2 && t.id !== 'mini') assert.ok(Math.max(...lines) / p.words.length < 0.6, `${why}: ${lines}`); }
+    assert.ok(mean((p) => new Set(runs(p)).size) >= Math.min(ways, PLANS[t.id][l.id].count) * 0.85, `${why}: directions`);
+    assert.ok(mean((p) => p.words.filter((a) => p.words.some((b) => a !== b && crosses(a.at, b.at, p.cols))).length / p.words.length) > (ways > 2 ? 0.6 : 0.3), `${why}: crossings`);
+  }
+  assert.ok(crosses([0, 6, 12], [1, 5], 5)); assert.ok(crosses([0, 1, 2], [1, 6, 11], 5)); assert.ok(!crosses([0, 6, 12], [1, 7, 13], 5)); assert.ok(!crosses([0, 1], [5, 6], 5));
 });
 test('a day’s dailies all have different themes, and none comes back too soon', () => {
   const last = {};

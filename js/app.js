@@ -843,7 +843,7 @@ function resultSheet(text, got, big) {
   const btn = (act, label, main, data = '') => `<button class="btn ${main ? 'primary' : ''}" data-act="${act}" ${data}>${label}</button>`;
   const own = kind === 'tour' && typeById(g.lesson), first = own && levelsFor(own.id)[0];
   const buttons = kind === 'boss' ? [btn('shareResult', 'Share result', 1)] : kind === 'practice' ? [btn('practise', 'Practise another', 1, `data-k="${g.practice}"`)]
-    : kind === 'daily' ? [solvedOn(g.date, g.type, g.level) ? btn('shareResult', ranked() ? 'Share result' : 'Share your first result', ranked()) : '', won?.hat ? btn('shareHat', '🎩 Share your hat-trick', 0, `data-k="${g.date}" data-t="${g.type}"`) : '', btn('moreDaily', g.date === dayKey() ? 'Today’s other puzzles' : 'More from that day')]
+    : kind === 'daily' ? [solvedOn(g.date, g.type, g.level) ? btn('shareResult', ranked() ? 'Share result' : 'Share your first result', ranked()) : '', btn('moreDaily', g.date === dayKey() ? 'Today’s other puzzles' : 'More from that day')]
       : (g.beat || kind === 'custom') && !g.revealed ? [btn('shareResult', 'Share result', 1), g.theme ? btn('again', `New ${name}`) : btn('own', 'Make another')]
         : kind === 'tour' ? [btn('again', own ? `Play ${/^[AEIOU]/.test(first.name) ? 'an' : 'a'} ${grade(first.id, own.id)}` : 'Play a Beginner puzzle', 1), g.lesson !== 'rules' ? '' : btn('tour', 'Learn tricks and tools', 0, 'data-k="tools"')]
           : [btn('again', `Another ${name}`, 1), g.revealed ? '' : btn('shareResult', 'Share result')];
@@ -852,7 +852,7 @@ function resultSheet(text, got, big) {
     ${kind === 'daily' && ranked() && streaks().now > 1 ? `<p class="streak">${icon('flame')}${streaks().now} days in a row</p>` : ''}
     ${g.p.ask ? `<div class="riddle told"><p>${g.p.ask}</p><strong>${g.p.say}</strong></div>` : ''}
     ${!g.revealed && (ranked() || ['normal', 'custom', 'challenge'].includes(kind)) ? gridHTML(marked) : ''}
-    ${got.map((b) => `<div class="won">${b.art || dots(9)}<span><strong>${b.name}</strong><span>${b.how}</span></span></div>`).join('')}
+    ${got.map((b) => `<div class="won">${b.art || dots(9)}<span><strong>${b.name}</strong><span>${b.how}</span>${b.name === 'Hat-trick!' ? `<span class="duo"><button class="btn small" data-act="shareHat" data-k="${g.date}" data-t="${g.type}">Share your hat-trick</button></span>` : ''}</span></div>`).join('')}
     ${stuck ? stuckCard(stuck) : tip ? `<button class="row card" data-act="practise" data-k="${tip.key}">${icon('tabLearn')}<span class="grow"><strong>Practise ${inText(tip.key)}</strong><span>It’s needed ${tip.n} hints so far</span></span><span class="end">Go</span></button>` : ''}
     <div class="stack">${buttons.join('')}<div class="duo">${replays.some((x) => x.id === g.id) ? btn('replay', 'Watch it back', 0, `data-id="${g.id}" data-from="result"`) : ''}${kind === 'tour' && g.lesson === 'rules' && !g.revealed ? btn('shareFirst', 'Share') : ''}${btn('quit', 'Done')}</div></div></div>`);
   if (big) fx.countUp($('.time'), g.t, fmt);
